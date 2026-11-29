@@ -4,6 +4,10 @@ import edu.course.lab.cms.content.model.Article;
 import edu.course.lab.cms.content.model.ArticleStatus;
 import edu.course.lab.cms.content.model.VisibilityScope;
 import edu.course.lab.cms.content.mapper.ArticleMapper;
+import edu.course.lab.cms.content.web.ReviewRequest;
+import edu.course.lab.cms.content.model.ReviewResult;
+import edu.course.lab.cms.content.model.ReviewRecord;
+import edu.course.lab.cms.content.mapper.ReviewRecordMapper;
 import edu.course.lab.cms.content.spi.CategoryCatalog;
 import edu.course.lab.cms.content.spi.LabTypeCatalog;
 import edu.course.lab.cms.content.support.ContentExceptions;
@@ -17,11 +21,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ArticleCommandService {
     private final ArticleMapper articles;
+    private final ReviewRecordMapper reviews;
     private final CategoryCatalog categories;
     private final LabTypeCatalog labTypes;
 
-    public ArticleCommandService(ArticleMapper articles, CategoryCatalog categories, LabTypeCatalog labTypes) {
+    public ArticleCommandService(ArticleMapper articles, ReviewRecordMapper reviews,
+            CategoryCatalog categories, LabTypeCatalog labTypes) {
         this.articles = articles;
+        this.reviews = reviews;
         this.categories = categories;
         this.labTypes = labTypes;
     }
@@ -74,6 +81,33 @@ public class ArticleCommandService {
         }
         casOrConflict(articleId, article.getStatus(), ArticleStatus.IN_REVIEW, article.getPublishedAt(),
                 "提交失败，文章状态已变化");
+        return ArticleView.from(articles.selectById(articleId));
+    }
+
+    @Transactional
+    public ArticleView review(CurrentUser user, long articleId, ReviewRequest request) {
+        if (request.getResult() == ReviewResult.RETURNED
+                && (request.getReason() == null || request.getReason().isBlank())) {
+            throw ContentExceptions.badRequest("REVIEW_REASON_REQUIRED", "退回必须填写理由");
+        }
+        Article article = articles.selectById(articleId);
+        if (article == null) {
+            throw ContentExceptions.notFound();
+        }
+        if (article.getStatus() != ArticleStatus.IN_REVIEW) {
+            throw ContentExceptions.conflict("只能审核待审核稿件");
+        }
+        ArticleStatus next = request.getResult() == ReviewResult.APPROVED
+                ? ArticleStatus.APPROVED
+                : ArticleStatus.RETURNED;
+        casOrConflict(articleId, ArticleStatus.IN_REVIEW, next, article.getPublishedAt(),
+                "审核失败，文章已被处理或状态已变化");
+        ReviewRecord record = new ReviewRecord();
+        record.setArticleId(articleId);
+        record.setReviewerId(user.userId());
+        record.setResult(request.getResult());
+        record.setReason(request.getReason() == null ? null : request.getReason().strip());
+        reviews.insert(record);
         return ArticleView.from(articles.selectById(articleId));
     }
 
