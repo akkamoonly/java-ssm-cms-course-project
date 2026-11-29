@@ -15,6 +15,7 @@ import edu.course.lab.cms.content.web.ArticleDraftRequest;
 import edu.course.lab.cms.content.web.ArticleView;
 import edu.course.lab.cms.platform.session.CurrentUser;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -109,6 +110,48 @@ public class ArticleCommandService {
         record.setReason(request.getReason() == null ? null : request.getReason().strip());
         reviews.insert(record);
         return ArticleView.from(articles.selectById(articleId));
+    }
+
+    @Transactional
+    public ArticleView publish(CurrentUser user, long articleId) {
+        Article article = requireExisting(articleId);
+        assertReadyToPublish(article);
+        casOrConflict(articleId, ArticleStatus.APPROVED, ArticleStatus.PUBLISHED, LocalDateTime.now(ZoneOffset.UTC),
+                "发布失败，文章状态已变化");
+        return ArticleView.from(articles.selectById(articleId));
+    }
+
+    @Transactional
+    public ArticleView offline(CurrentUser user, long articleId) {
+        Article article = requireExisting(articleId);
+        if (article.getStatus() != ArticleStatus.PUBLISHED) {
+            throw ContentExceptions.conflict("只能下架已发布的文章");
+        }
+        casOrConflict(articleId, ArticleStatus.PUBLISHED, ArticleStatus.OFFLINE, article.getPublishedAt(),
+                "下架失败，文章状态已变化");
+        return ArticleView.from(articles.selectById(articleId));
+    }
+
+    void assertReadyToPublish(Article article) {
+        if (article.getStatus() != ArticleStatus.APPROVED) {
+            throw ContentExceptions.conflict("只有审核通过的文章可以发布");
+        }
+        if (!categories.isPublishable(article.getCategoryId())) {
+            throw ContentExceptions.conflict("分类无效或已被停用，不能发布");
+        }
+        if (article.getVisibility() == VisibilityScope.LAB_TYPE) {
+            if (article.getTargetLabTypeId() == null || !labTypes.isValid(article.getTargetLabTypeId())) {
+                throw ContentExceptions.conflict("目标实验室类别无效，不能发布");
+            }
+        }
+    }
+
+    private Article requireExisting(long articleId) {
+        Article article = articles.selectById(articleId);
+        if (article == null) {
+            throw ContentExceptions.notFound();
+        }
+        return article;
     }
 
     private int casOrConflict(long articleId, ArticleStatus expected, ArticleStatus next,
