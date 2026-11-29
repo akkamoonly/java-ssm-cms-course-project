@@ -27,13 +27,13 @@
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/categories/tree` | 匿名 | 读者树，只含有效分类 |
-| GET | `/api/categories/tree?includeDisabled=true` | `category.manage` | 管理端树，含停用节点 |
-| GET | `/api/admin/categories` | `category.manage` | 平铺列表，默认含停用节点 |
-| POST | `/api/admin/categories` | `category.manage` | 新增，`parentId` 省略即挂根 |
-| PUT | `/api/admin/categories/{id}` | `category.manage` | 改名、换父级、改排序 |
-| PUT | `/api/admin/categories/{id}/enabled` | `category.manage` | 启停，写审计 |
-| PUT | `/api/admin/categories/sort` | `category.manage` | 同一父级下批量排序 |
-| DELETE | `/api/admin/categories/{id}` | `category.manage` | 删除 |
+| GET | `/api/categories/tree?includeDisabled=true` | `category:manage` | 管理端树，含停用节点 |
+| GET | `/api/admin/categories` | `category:manage` | 平铺列表，默认含停用节点 |
+| POST | `/api/admin/categories` | `category:manage` | 新增，`parentId` 省略即挂根 |
+| PUT | `/api/admin/categories/{id}` | `category:manage` | 改名、换父级、改排序 |
+| PUT | `/api/admin/categories/{id}/enabled` | `category:manage` | 启停，写审计 |
+| PUT | `/api/admin/categories/sort` | `category:manage` | 同一父级下批量排序 |
+| DELETE | `/api/admin/categories/{id}` | `category:manage` | 删除 |
 
 树查询示例（`GET /api/categories/tree`，节选）：
 
@@ -49,7 +49,7 @@
 
 错误码：
 
-- `UNAUTHENTICATED`(401)、`FORBIDDEN`(403)：无会话、无 `category.manage`。
+- `UNAUTHENTICATED`(401)、`FORBIDDEN`(403)：无会话、无 `category:manage`。
 - `VALIDATION_FAILED`(400)：名称或排序值不合法。
 - `CATEGORY_PARENT_CYCLE`(409)：新父级是自身或子孙。
 - `CATEGORY_HAS_CHILDREN`(409)：还有子分类。
@@ -70,7 +70,7 @@
 ## 交给其他模块的接口
 
 - 给 C：`CategoryQueryService.findById`（按 ID 查分类快照）、`isPublishable`（分类及全部祖先有效才可发布）、`effectiveCategoryIds`（取有效子孙 ID，`0` 表示全站）；统一使用 `categoryId`。
-- 给 A：后台写操作统一要求 `category.manage`，权限标识按共享草案使用小写点分格式。
+- 给 A：后台写操作统一要求 `category:manage`，权限标识按共享草案使用小写点分格式。
 - 给 D：启停动作走 `AuditConstants` 现有常量，未改动平台代码。
 
 待 C 建立文章表后补：读者列表、搜索、详情过滤共用 `isPublishable` / `effectiveCategoryIds`，停用分类下的文章随分类一起隐藏。
@@ -99,6 +99,6 @@
 
 ## 待联调
 
-- A 落地 `CurrentUserProvider` 后，后台接口的 `category.manage` 由真实会话判定；目前无会话一律 401，无法演示作者/管理员差异。
+- A 落地 `CurrentUserProvider` 后，后台接口的 `category:manage` 由真实会话判定；目前无会话一律 401，无法演示作者/管理员差异。
 - 与 C 确认 `CategoryArticleReference` 是否实现前置引用检查，以及读者端是否统一调用 `isPublishable`。
 - 与 D 确认分类启停的审计记录能在 `/api/audit/logs` 中按 `CATEGORY` 与动作筛选出来。

@@ -1,14 +1,12 @@
 
 package edu.course.lab.cms.content.support;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import edu.course.lab.cms.content.mapper.ArticleMapper;
-import edu.course.lab.cms.content.model.Article;
 import org.springframework.stereotype.Component;
 
 /**
- * 统计分类下未删除文章数，供 B 删除分类前检查引用。
- * 合入 B 后可由适配器注册为 CategoryArticleReference，不要在本包复制同名接口。
+ * 统计分类下所有文章引用数（含已逻辑删除的历史文章，与数据库外键 fk_article_category 保持一致），
+ * 供模块 B 删除分类前检查引用。
  */
 @Component
 public class ArticleCategoryUsage {
@@ -19,6 +17,6 @@ public class ArticleCategoryUsage {
     }
 
     public long countByCategoryId(long categoryId) {
-        return articles.selectCount(new LambdaQueryWrapper<Article>().eq(Article::getCategoryId, categoryId));
+        return articles.countAllByCategoryId(categoryId);
     }
 }

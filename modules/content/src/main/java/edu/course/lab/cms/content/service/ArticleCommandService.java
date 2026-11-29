@@ -22,6 +22,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,7 +55,14 @@ public class ArticleCommandService {
         article.setTargetLabTypeId(resolvedTargetLabType(request));
         article.setStatus(ArticleStatus.DRAFT);
         article.setDeleted(0);
-        articles.insert(article);
+        try {
+            articles.insert(article);
+        } catch (DataIntegrityViolationException exception) {
+            if (categories.findById(request.getCategoryId()).isEmpty()) {
+                throw ContentExceptions.badRequest("CATEGORY_NOT_FOUND", "分类不存在");
+            }
+            throw exception;
+        }
         return ArticleView.from(articles.selectById(article.getId()));
     }
 
@@ -62,12 +70,26 @@ public class ArticleCommandService {
     public ArticleView update(CurrentUser user, long articleId, ArticleDraftRequest request) {
         Article article = requireOwnEditable(user, articleId);
         applyDraftFields(article, request, false);
-        article.setTitle(normalizeTitle(request.getTitle()));
-        article.setBody(request.getBody().strip());
-        article.setCategoryId(request.getCategoryId());
-        article.setVisibility(request.getVisibility());
-        article.setTargetLabTypeId(resolvedTargetLabType(request));
-        articles.updateById(article);
+        int updated;
+        try {
+            updated = articles.casUpdateDraft(
+                    articleId,
+                    user.userId(),
+                    article.getStatus(),
+                    normalizeTitle(request.getTitle()),
+                    request.getBody().strip(),
+                    request.getCategoryId(),
+                    request.getVisibility(),
+                    resolvedTargetLabType(request));
+        } catch (DataIntegrityViolationException exception) {
+            if (categories.findById(request.getCategoryId()).isEmpty()) {
+                throw ContentExceptions.badRequest("CATEGORY_NOT_FOUND", "分类不存在");
+            }
+            throw exception;
+        }
+        if (updated != 1) {
+            throw ContentExceptions.conflict("编辑失败，文章状态已变化");
+        }
         return ArticleView.from(articles.selectById(articleId));
     }
 
@@ -77,8 +99,9 @@ public class ArticleCommandService {
         if (article.getStatus() == ArticleStatus.PUBLISHED) {
             throw ContentExceptions.conflict("已发布文章必须先下架再删除");
         }
-        if (articles.deleteById(articleId) != 1) {
-            throw ContentExceptions.notFound();
+        int deleted = articles.casSoftDelete(articleId, user.userId(), article.getStatus());
+        if (deleted != 1) {
+            throw ContentExceptions.conflict("删除失败，文章状态已变化");
         }
     }
 

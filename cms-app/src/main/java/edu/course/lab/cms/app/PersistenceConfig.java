@@ -8,7 +8,9 @@ import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerIntercept
 import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import edu.course.lab.cms.content.support.ArticleCategoryUsage;
 import edu.course.lab.cms.platform.persistence.TimestampFillHandler;
+import edu.course.lab.cms.taxonomy.service.CategoryArticleReference;
 import javax.sql.DataSource;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -77,5 +79,10 @@ public class PersistenceConfig {
     @Bean
     public DataSourceTransactionManager transactionManager(DataSource dataSource) {
         return new DataSourceTransactionManager(dataSource);
+    }
+
+    @Bean
+    public CategoryArticleReference categoryArticleReference(ArticleCategoryUsage usage) {
+        return usage::countByCategoryId;
     }
 }

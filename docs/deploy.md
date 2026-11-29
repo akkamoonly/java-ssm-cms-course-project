@@ -6,12 +6,17 @@
 
 ## 初始化数据库
 
-使用 MySQL 客户端登录具有建库权限的账号，在仓库根目录执行以下 SQL。为应用配置指向该库的账号。运行时账号至少需要读取和写入应用所用表。
+使用 MySQL 客户端登录具有建库权限的账号（Windows 下建议附加 `--default-character-set=utf8mb4` 避免中文乱码），在仓库根目录依次执行以下 SQL。演示需要时再导入 `003-content-demo.sql`。为应用配置指向该库的账号，运行时账号至少需要读取和写入应用所用表。
 
 ```sql
 CREATE DATABASE IF NOT EXISTS lab_safety_cms CHARACTER SET utf8mb4;
 USE lab_safety_cms;
 SOURCE db/init/001-platform.sql;
+SOURCE db/init/002-identity.sql;
+SOURCE db/init/002-taxonomy.sql;
+SOURCE db/init/003-content.sql;
+-- 演示需要时再导入示例文章：
+-- SOURCE db/init/003-content-demo.sql;
 ```
 
 ## 构建和启动

@@ -5,6 +5,7 @@ import edu.course.lab.cms.platform.api.ApiException;
 import edu.course.lab.cms.platform.audit.AuditConstants;
 import edu.course.lab.cms.taxonomy.model.CategoryNode;
 import edu.course.lab.cms.taxonomy.service.CategoryAdminService;
+import edu.course.lab.cms.taxonomy.service.CategoryArticleReference;
 import edu.course.lab.cms.taxonomy.service.CategoryView;
 import java.util.List;
 import javax.sql.DataSource;
@@ -15,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,9 +28,9 @@ class CategoryMySqlTest {
     void treeCycleReferenceAndAuditRunAgainstRealMySql() {
         try (var context = new AnnotationConfigApplicationContext(PersistenceConfig.class)) {
             var service = context.getBean(CategoryAdminService.class);
+            assertNotNull(context.getBean(CategoryArticleReference.class), "完整应用应装配 CategoryArticleReference");
             var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
             String tag = "验收-" + System.nanoTime();
-            boolean articleTableCreated = false;
             try {
                 // 1. 多级分类与同级排序
                 var root = service.create(ACTOR_ID, 0, tag + "-制度", 10, true);
@@ -90,34 +92,40 @@ class CategoryMySqlTest {
                 assertEquals(1L, service.effectiveCategoryIds(root.id()).stream()
                         .filter(id -> id == grand.id()).count());
 
-                // 7. 文章引用由外键兜底
+                // 7. 文章引用保护（应用层 CategoryArticleReference + 数据库外键 fk_article_category 双重保护）
                 if (!tableExists(jdbc, "cms_article")) {
-                    jdbc.execute("""
-                            CREATE TABLE cms_article (
-                                id BIGINT NOT NULL AUTO_INCREMENT,
-                                category_id BIGINT NOT NULL,
-                                title VARCHAR(200) NOT NULL,
-                                PRIMARY KEY (id),
-                                CONSTRAINT fk_article_category FOREIGN KEY (category_id) REFERENCES cms_category (id)
-                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-                            """);
-                    articleTableCreated = true;
+                    throw new IllegalStateException("请先执行 db/init/003-content.sql");
                 }
-                jdbc.update("INSERT INTO cms_article (category_id, title) VALUES (?, ?)", childEarly.id(), tag);
-                assertEquals("CATEGORY_IN_USE",
-                        assertThrows(ApiException.class, () -> service.delete(ACTOR_ID, childEarly.id())).code());
-                jdbc.update("DELETE FROM cms_article WHERE category_id = ?", childEarly.id());
+                jdbc.update("""
+                        INSERT INTO cms_article
+                            (title, body, author_id, category_id, visibility, target_lab_type_id, status, deleted)
+                        VALUES (?, ?, ?, ?, 'ALL', NULL, 'DRAFT', 0)
+                        """, tag, "分类引用保护测试正文", ACTOR_ID, childEarly.id());
+                var inUse = assertThrows(ApiException.class, () -> service.delete(ACTOR_ID, childEarly.id()));
+                assertEquals(409, inUse.status().value());
+                assertEquals("CATEGORY_IN_USE", inUse.code());
+                assertEquals(1L, jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM cms_article WHERE category_id = ? AND title = ?",
+                        Long.class, childEarly.id(), tag), "拒绝删除后引用文章仍可查询");
+
+                // 软删除文章仍保留分类引用，与数据库外键约束保持一致
+                jdbc.update("UPDATE cms_article SET deleted = 1 WHERE category_id = ? AND title = ?",
+                        childEarly.id(), tag);
+                var softDeletedInUse = assertThrows(ApiException.class,
+                        () -> service.delete(ACTOR_ID, childEarly.id()));
+                assertEquals(409, softDeletedInUse.status().value());
+                assertEquals("CATEGORY_IN_USE", softDeletedInUse.code());
+
+                // 清理本用例创建的文章后，未被引用的叶子分类可以删除
+                jdbc.update("DELETE FROM cms_article WHERE category_id = ? AND title = ?", childEarly.id(), tag);
                 service.delete(ACTOR_ID, childEarly.id());
                 assertEquals(1, countAudit(jdbc, AuditConstants.ACTION_DISABLE_CATEGORY, grand.id()));
             } finally {
-                if (articleTableCreated || tableExists(jdbc, "cms_article")) {
-                    jdbc.update("DELETE FROM cms_article WHERE title LIKE ?", "验收-%");
-                }
-                if (articleTableCreated) {
-                    jdbc.execute("DROP TABLE IF EXISTS cms_article");
+                if (tableExists(jdbc, "cms_article")) {
+                    jdbc.update("DELETE FROM cms_article WHERE title = ?", tag);
                 }
                 // 自增 ID 沿创建顺序递增，按 ID 倒序删除可先删子孙再删父级。
-                jdbc.update("DELETE FROM cms_category WHERE name LIKE ? ORDER BY id DESC", "验收-%");
+                jdbc.update("DELETE FROM cms_category WHERE name LIKE ? ORDER BY id DESC", tag + "-%");
                 jdbc.update("DELETE FROM cms_operation_log WHERE target_type = ? AND actor_id = ?",
                         AuditConstants.TARGET_CATEGORY, ACTOR_ID);
             }

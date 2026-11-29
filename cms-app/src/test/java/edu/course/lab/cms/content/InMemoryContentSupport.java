@@ -151,6 +151,9 @@ final class InMemoryContentSupport {
                 case "selectById" -> copy(store.get(toLong(args[0])));
                 case "updateById" -> update((Article) args[0]);
                 case "deleteById" -> delete(toLong(args[0]));
+                case "casUpdateDraft" -> casUpdateDraft(args);
+                case "casSoftDelete" -> casSoftDelete(args);
+                case "countAllByCategoryId" -> countAllByCategoryId(toLong(args[0]));
                 case "casStatus" -> cas(args);
                 case "searchVisible" -> search(args);
                 case "selectPage" -> selectPage(args);
@@ -189,6 +192,50 @@ final class InMemoryContentSupport {
             }
             existing.setDeleted(1);
             return 1;
+        }
+
+        private int casUpdateDraft(Object[] args) {
+            long id = (Long) args[0];
+            long authorId = (Long) args[1];
+            ArticleStatus expected = (ArticleStatus) args[2];
+            String title = (String) args[3];
+            String body = (String) args[4];
+            long categoryId = (Long) args[5];
+            VisibilityScope visibility = (VisibilityScope) args[6];
+            Long targetLabTypeId = (Long) args[7];
+            Article existing = store.get(id);
+            if (existing == null || isDeleted(existing)
+                    || existing.getAuthorId() != authorId
+                    || existing.getStatus() != expected) {
+                return 0;
+            }
+            existing.setTitle(title);
+            existing.setBody(body);
+            existing.setCategoryId(categoryId);
+            existing.setVisibility(visibility);
+            existing.setTargetLabTypeId(targetLabTypeId);
+            return 1;
+        }
+
+        private int casSoftDelete(Object[] args) {
+            long id = (Long) args[0];
+            long authorId = (Long) args[1];
+            ArticleStatus expected = (ArticleStatus) args[2];
+            Article existing = store.get(id);
+            if (existing == null || isDeleted(existing)
+                    || existing.getAuthorId() != authorId
+                    || existing.getStatus() != expected
+                    || existing.getStatus() == ArticleStatus.PUBLISHED) {
+                return 0;
+            }
+            existing.setDeleted(1);
+            return 1;
+        }
+
+        private long countAllByCategoryId(long categoryId) {
+            return store.values().stream()
+                    .filter(article -> article.getCategoryId() != null && article.getCategoryId() == categoryId)
+                    .count();
         }
 
         private int cas(Object[] args) {

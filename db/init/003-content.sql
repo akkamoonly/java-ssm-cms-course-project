@@ -6,9 +6,9 @@
 --   SOURCE db/init/003-content.sql
 --   SOURCE db/init/003-content-demo.sql
 --
--- 表中预留 author_id / category_id / target_lab_type_id / reviewer_id 等关联列，
--- 但默认不创建指向 sys_user、cms_category、lab_type 的外键：这三张表由 A/B 提供，
--- 尚未合入 main，加上外键会导致单独执行 003 失败。合入 A/B 后可按文末注释追加约束。
+-- 表中 category_id 已启用指向 cms_category(id) 的外键，确保文章写入与分类删除并发时不会留下孤立引用。
+-- 软删除文章（deleted = 1）仍保留历史分类引用，与 ArticleCategoryUsage 的全量引用检查口径一致。
+-- author_id / target_lab_type_id / reviewer_id 等外键可按需参考文末注释追加。
 
 CREATE TABLE IF NOT EXISTS cms_article (
     id BIGINT NOT NULL AUTO_INCREMENT,
@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS cms_article (
     PRIMARY KEY (id),
     KEY idx_article_author (author_id, deleted, status),
     KEY idx_article_category (category_id, deleted, status),
-    KEY idx_article_visible (deleted, status, visibility, target_lab_type_id, published_at, id)
+    KEY idx_article_visible (deleted, status, visibility, target_lab_type_id, published_at, id),
+    CONSTRAINT fk_article_category FOREIGN KEY (category_id) REFERENCES cms_category (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS cms_review_record (

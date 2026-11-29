@@ -135,6 +135,61 @@ class ArticleWorkflowTest {
         assertEquals(ArticleStatus.APPROVED, articles.get(id).getStatus());
     }
 
+    @Test
+    void updateRejectsWithConflictWhenStatusChangesBeforeWrite() {
+        var delegate = InMemoryContentSupport.articles(articles);
+        var racingMapper = (edu.course.lab.cms.content.mapper.ArticleMapper) java.lang.reflect.Proxy.newProxyInstance(
+                edu.course.lab.cms.content.mapper.ArticleMapper.class.getClassLoader(),
+                new Class<?>[]{edu.course.lab.cms.content.mapper.ArticleMapper.class},
+                (proxy, method, args) -> {
+                    if ("casUpdateDraft".equals(method.getName())) {
+                        // 模拟读取后、写入前状态已被并发提交审核
+                        articles.get((Long) args[0]).setStatus(ArticleStatus.IN_REVIEW);
+                    }
+                    return method.invoke(delegate, args);
+                });
+        var catalog = InMemoryContentSupport.catalog(
+                new CategoryView(3, 0, "安全通报", 30, true),
+                new CategoryView(106, 3, "机电类通报", 20, true));
+        var racingCommands = new ArticleCommandService(racingMapper, InMemoryContentSupport.reviews(reviews),
+                catalog, catalog, audit);
+
+        long id = racingCommands.create(author, draft("原始草稿", VisibilityScope.ALL, null)).id();
+        var conflict = assertThrows(ApiException.class,
+                () -> racingCommands.update(author, id, draft("并发修改", VisibilityScope.ALL, null)));
+        assertEquals(409, conflict.status().value());
+        assertEquals("ARTICLE_STATUS_CONFLICT", conflict.code());
+        assertEquals("原始草稿", articles.get(id).getTitle());
+        assertEquals(ArticleStatus.IN_REVIEW, articles.get(id).getStatus());
+    }
+
+    @Test
+    void deleteRejectsWithConflictWhenStatusChangesBeforeWrite() {
+        var delegate = InMemoryContentSupport.articles(articles);
+        var racingMapper = (edu.course.lab.cms.content.mapper.ArticleMapper) java.lang.reflect.Proxy.newProxyInstance(
+                edu.course.lab.cms.content.mapper.ArticleMapper.class.getClassLoader(),
+                new Class<?>[]{edu.course.lab.cms.content.mapper.ArticleMapper.class},
+                (proxy, method, args) -> {
+                    if ("casSoftDelete".equals(method.getName())) {
+                        // 模拟读取后、删除前文章已被并发发布
+                        articles.get((Long) args[0]).setStatus(ArticleStatus.PUBLISHED);
+                    }
+                    return method.invoke(delegate, args);
+                });
+        var catalog = InMemoryContentSupport.catalog(
+                new CategoryView(3, 0, "安全通报", 30, true),
+                new CategoryView(106, 3, "机电类通报", 20, true));
+        var racingCommands = new ArticleCommandService(racingMapper, InMemoryContentSupport.reviews(reviews),
+                catalog, catalog, audit);
+
+        long id = racingCommands.create(author, draft("待删草稿", VisibilityScope.ALL, null)).id();
+        var conflict = assertThrows(ApiException.class, () -> racingCommands.delete(author, id));
+        assertEquals(409, conflict.status().value());
+        assertEquals("ARTICLE_STATUS_CONFLICT", conflict.code());
+        assertEquals(0, articles.get(id).getDeleted());
+        assertEquals(ArticleStatus.PUBLISHED, articles.get(id).getStatus());
+    }
+
     private long submitDraft() {
         return submitDraft("机电设备安全通报");
     }

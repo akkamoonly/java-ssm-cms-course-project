@@ -69,7 +69,7 @@ class CategoryControllerTest {
             assertEquals("FORBIDDEN", json.readTree(reader.getContentAsByteArray()).path("code").asText());
 
             var managerService = new StubService();
-            mvc(usersWith(Set.of("category.manage")), validator, managerService)
+            mvc(usersWith(Set.of("category:manage")), validator, managerService)
                     .perform(get("/api/categories/tree").param("includeDisabled", "true"))
                     .andExpect(status().isOk());
             assertEquals(true, managerService.lastIncludeDisabled);
@@ -95,7 +95,7 @@ class CategoryControllerTest {
     void createValidatesNameAndDefaultsRootParent() throws Exception {
         var service = new StubService();
         try (var validator = validator()) {
-            var mvc = mvc(usersWith(Set.of("category.manage")), validator, service);
+            var mvc = mvc(usersWith(Set.of("category:manage")), validator, service);
 
             var blank = mvc.perform(post("/api/admin/categories")
                             .contentType("application/json")
@@ -129,7 +129,7 @@ class CategoryControllerTest {
             }
         };
         try (var validator = validator()) {
-            var response = mvc(usersWith(Set.of("category.manage")), validator, service)
+            var response = mvc(usersWith(Set.of("category:manage")), validator, service)
                     .perform(delete("/api/admin/categories/1"))
                     .andExpect(status().isConflict()).andReturn().getResponse();
             var body = json.readTree(response.getContentAsByteArray());
@@ -142,7 +142,7 @@ class CategoryControllerTest {
     void sortPathIsMatchedBeforeCategoryPut() throws Exception {
         var service = new StubService();
         try (var validator = validator()) {
-            mvc(usersWith(Set.of("category.manage")), validator, service)
+            mvc(usersWith(Set.of("category:manage")), validator, service)
                     .perform(put("/api/admin/categories/sort")
                             .contentType("application/json")
                             .content("{\"parentId\":1,\"categoryIds\":[3,2]}"))
@@ -156,7 +156,7 @@ class CategoryControllerTest {
     void updateAndToggleUseActorFromSession() throws Exception {
         var service = new StubService();
         try (var validator = validator()) {
-            var mvc = mvc(usersWith(Set.of("category.manage")), validator, service);
+            var mvc = mvc(usersWith(Set.of("category:manage")), validator, service);
             mvc.perform(put("/api/admin/categories/3/enabled")
                             .contentType("application/json")
                             .content("{\"enabled\":false}"))
@@ -173,14 +173,14 @@ class CategoryControllerTest {
     @Test
     void sortRequestValidatesCategoryIds() throws Exception {
         try (var validator = validator()) {
-            var empty = mvc(usersWith(Set.of("category.manage")), validator, new StubService())
+            var empty = mvc(usersWith(Set.of("category:manage")), validator, new StubService())
                     .perform(put("/api/admin/categories/sort")
                             .contentType("application/json")
                             .content("{\"parentId\":1,\"categoryIds\":[]}"))
                     .andExpect(status().isBadRequest()).andReturn().getResponse();
             assertEquals("VALIDATION_FAILED", json.readTree(empty.getContentAsByteArray()).path("code").asText());
 
-            var missing = mvc(usersWith(Set.of("category.manage")), validator, new StubService())
+            var missing = mvc(usersWith(Set.of("category:manage")), validator, new StubService())
                     .perform(put("/api/admin/categories/sort")
                             .contentType("application/json")
                             .content("{\"parentId\":1}"))

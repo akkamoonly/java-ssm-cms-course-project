@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 分类后台管理接口，全部要求 category.manage 权限。 */
+/** 分类后台管理接口，全部要求 category:manage 权限。 */
 @RestController
 @RequestMapping("/api/admin/categories")
 public class AdminCategoryController {
