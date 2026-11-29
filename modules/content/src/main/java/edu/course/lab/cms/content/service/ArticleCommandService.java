@@ -4,6 +4,7 @@ import edu.course.lab.cms.content.model.Article;
 import edu.course.lab.cms.content.model.ArticleStatus;
 import edu.course.lab.cms.content.model.VisibilityScope;
 import edu.course.lab.cms.content.mapper.ArticleMapper;
+import edu.course.lab.cms.content.web.PublishBatchRequest;
 import edu.course.lab.cms.content.web.ReviewRequest;
 import edu.course.lab.cms.content.model.ReviewResult;
 import edu.course.lab.cms.content.model.ReviewRecord;
@@ -16,6 +17,9 @@ import edu.course.lab.cms.content.web.ArticleView;
 import edu.course.lab.cms.platform.session.CurrentUser;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -130,6 +134,25 @@ public class ArticleCommandService {
         casOrConflict(articleId, ArticleStatus.PUBLISHED, ArticleStatus.OFFLINE, article.getPublishedAt(),
                 "下架失败，文章状态已变化");
         return ArticleView.from(articles.selectById(articleId));
+    }
+
+    @Transactional
+    public List<ArticleView> publishBatch(CurrentUser user, PublishBatchRequest request) {
+        List<Long> articleIds = new ArrayList<>(new LinkedHashSet<>(request.getArticleIds()));
+        if (articleIds.size() != request.getArticleIds().size()) {
+            throw ContentExceptions.badRequest("DUPLICATE_ARTICLE_ID", "批量发布不能包含重复的文章 ID");
+        }
+        List<Article> batch = new ArrayList<>();
+        for (Long articleId : articleIds) {
+            Article article = requireExisting(articleId);
+            assertReadyToPublish(article);
+            batch.add(article);
+        }
+        List<ArticleView> published = new ArrayList<>();
+        for (Article article : batch) {
+            published.add(publish(user, article.getId()));
+        }
+        return published;
     }
 
     void assertReadyToPublish(Article article) {
