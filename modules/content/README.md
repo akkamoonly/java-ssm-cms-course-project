@@ -122,4 +122,19 @@ B 期望 C 实现 `edu.course.lab.cms.taxonomy.service.CategoryArticleReference#
 
 ## 验证记录
 
-实现与测试提交后补充。计划覆盖：退回重提、重复审核 409、批量发布一篇失败整批回滚、下架后读者三个入口均不可见、机电类通报对其他类别列表/搜索/详情均不可见（详情 404）、仅作者可改自己的草稿/退回稿、已发布删除前必须先下架、审计成功记录随业务回滚。
+2026-11-29，本机 Microsoft OpenJDK 17.0.20.1、Maven 3.9.6、MySQL 8.0（Windows 服务 MySQL 正在运行）。集成测试使用独立库 `lab_safety_cms_c_test`，已执行 `001-platform.sql` 与 `003-content.sql`，未写入用户作业用的 `test` 库。
+
+- `mvn clean verify`（不设置 `CMS_VERIFY_MYSQL`）：31 项运行通过，1 项跳过（D 的 `AuditMySqlTest`）。其中模块 C 单元/接口测试 13 项全部通过，D 原有测试保持全绿。
+- `CMS_VERIFY_MYSQL=true mvn clean verify`：32 项全部通过，包含 C 的 `ArticleMySqlTest` 与 D 的 `AuditMySqlTest`。
+
+`ArticleMySqlTest` / 单元测试覆盖的验收场景：
+
+- 退回后修改并重新提交，随后审核通过
+- 重复审核返回 409 `ARTICLE_STATUS_CONFLICT`
+- 批量发布时一篇未审核通过，整批不落库、已通过稿件保持 `APPROVED`
+- 下架后读者列表、搜索、详情三个入口均不可见（详情 404）
+- 机电类定向通报在列表、搜索、直达详情中对其他实验室类别均不可见（详情 404）
+- 仅作者可编辑自己的草稿或退回稿；已发布文章删除前必须先下架
+- 发布成功审计在业务事务回滚后不会留下 `SUCCESS` 记录；重复审核会在事务外写入 `FAILURE`
+
+演示稿件见 [003-content-demo.sql](../../db/init/003-content-demo.sql)：虚构的《关于加强数控机床防护与用电检查的通报》，合入 A/B 演示数据后导入，面向机电类（`target_lab_type_id = 1`，分类 106）。
