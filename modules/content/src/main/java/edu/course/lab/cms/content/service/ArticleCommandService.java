@@ -1,4 +1,3 @@
-
 package edu.course.lab.cms.content.service;
 
 import edu.course.lab.cms.content.model.Article;
@@ -11,6 +10,7 @@ import edu.course.lab.cms.content.support.ContentExceptions;
 import edu.course.lab.cms.content.web.ArticleDraftRequest;
 import edu.course.lab.cms.content.web.ArticleView;
 import edu.course.lab.cms.platform.session.CurrentUser;
+import java.time.LocalDateTime;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,6 +64,26 @@ public class ArticleCommandService {
         if (articles.deleteById(articleId) != 1) {
             throw ContentExceptions.notFound();
         }
+    }
+
+    @Transactional
+    public ArticleView submit(CurrentUser user, long articleId) {
+        Article article = requireOwned(user, articleId);
+        if (article.getStatus() != ArticleStatus.DRAFT && article.getStatus() != ArticleStatus.RETURNED) {
+            throw ContentExceptions.conflict("只有草稿或退回稿可以提交审核");
+        }
+        casOrConflict(articleId, article.getStatus(), ArticleStatus.IN_REVIEW, article.getPublishedAt(),
+                "提交失败，文章状态已变化");
+        return ArticleView.from(articles.selectById(articleId));
+    }
+
+    private int casOrConflict(long articleId, ArticleStatus expected, ArticleStatus next,
+            LocalDateTime publishedAt, String message) {
+        int updated = articles.casStatus(articleId, expected, next, publishedAt);
+        if (updated != 1) {
+            throw ContentExceptions.conflict(message);
+        }
+        return updated;
     }
 
     private void applyDraftFields(Article unused, ArticleDraftRequest request, boolean creating) {
