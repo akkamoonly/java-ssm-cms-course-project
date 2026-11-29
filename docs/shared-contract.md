@@ -4,7 +4,7 @@
 
 - 由 A 实现并注册一个 `CurrentUserProvider` Spring Bean，从服务端会话返回 `CurrentUser`，匿名请求返回空。登录后会话提供 `userId`、权限标识集合和单个 `labTypeId`。操作者 ID 从会话取得。
 - `userId`、`categoryId`、`labTypeId` 统一使用 Java `Long` 和 MySQL `BIGINT`。内容分类负责文章归档，实验室类别限制定向通报的可见范围。
-- 权限标识建议使用小写点分格式，例如 `article.submit`、`article.review`、`article.publish`、`audit.read`。缺少身份返回 HTTP 401，缺少权限返回 HTTP 403。
+- 权限标识实际约定：账号、分类与文章权限采用冒号格式，即 `user:manage`、`category:manage`、`article:create`、`article:submit`、`article:review`、`article:publish`；审计查询保留模块 D 原拼写 `audit.read`。缺少身份返回 HTTP 401，缺少权限返回 HTTP 403。
 - 文章状态建议为 `DRAFT → IN_REVIEW → APPROVED → PUBLISHED → OFFLINE`。退回进入 `RETURNED`，修订后回到 `IN_REVIEW`。C 统一实现读者端列表、搜索和详情的可见性过滤。
 - API 接口使用 `/api` 前缀。成功响应包含 `code: "OK"`、`message` 和 `data`。失败保留对应 HTTP 状态，同时提供稳定的字符串 `code`。Bean Validation 与参数类型转换错误使用 `VALIDATION_FAILED`，不可解析的 JSON 请求体使用 `INVALID_REQUEST_BODY`。
 - 列表使用 `page` 和 `size`，页码范围为 1 至 2147483647，默认每页 20 条，最大 100 条。返回的 `data` 使用 `items`、`page`、`size`、`total`。

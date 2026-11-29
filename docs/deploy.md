@@ -6,12 +6,43 @@
 
 ## 初始化数据库
 
-使用 MySQL 客户端登录具有建库权限的账号，在仓库根目录执行以下 SQL。为应用配置指向该库的账号。运行时账号至少需要读取和写入应用所用表。
+使用 MySQL 客户端登录具有建库权限的账号（Windows 下建议附加 `--default-character-set=utf8mb4` 避免中文乱码），在仓库根目录按以下说明执行 SQL。为应用配置指向该库的账号，运行时账号至少需要读取和写入应用所用表。
+
+### 新库初始化
+
+全新数据库依次执行以下脚本，`003-content.sql` 建表时已包含 `cms_article.category_id -> cms_category.id` 外键（`fk_article_category`）。演示需要时再导入 `003-content-demo.sql`。
 
 ```sql
 CREATE DATABASE IF NOT EXISTS lab_safety_cms CHARACTER SET utf8mb4;
 USE lab_safety_cms;
 SOURCE db/init/001-platform.sql;
+SOURCE db/init/002-identity.sql;
+SOURCE db/init/002-taxonomy.sql;
+SOURCE db/init/003-content.sql;
+-- 演示需要时再导入示例文章：
+-- SOURCE db/init/003-content-demo.sql;
+```
+
+### 旧库升级（已按早期版本 `003-content.sql` 建库）
+
+由于 `CREATE TABLE IF NOT EXISTS` 不会修改已有表，旧库**不能**通过重跑 `003-content.sql` 来补齐外键。请在目标库执行独立且可重复执行的迁移脚本：
+
+```sql
+USE lab_safety_cms;
+SOURCE db/migration/001-add-article-category-fk.sql;
+```
+
+该迁移脚本遵循固定约束名契约（应用层 `ArticleCommandService` 按固定约束名 `fk_article_category` 大小写无关精确匹配识别分类外键失败并返回 `400 CATEGORY_NOT_FOUND`；新库与迁移新建均使用标准小写 `fk_article_category`）：
+1. **全面检查 `category_id` 相关约束**：
+   - **冲突与异名中止**：若存在任何同名但定义不符的约束（如 `ON DELETE CASCADE`、跨库外键、`UNIQUE` 约束、列/目标不符），或存在任何涉及 `category_id` 的异名外键（包括异名 `CASCADE`、异名跨库外键或结构等价但实际名称不同的外键），脚本均会输出约束元数据并明确中止，绝不自动删除未知约束或并存重复外键。若旧库存在结构正确但名称不同的外键，请按安全零窗口顺序人工标准化：先添加 `fk_article_category`，再删除旧的异名外键，随后复跑迁移脚本确认通过。与 `category_id` 无关的外键（如 `author_id`）不受影响。
+2. **全量孤立引用检查（包含 `deleted = 0` 与 `deleted = 1` 的软删除文章）**：
+   - **无论库中是待补齐外键，还是已经存在正确的 `fk_article_category`**，脚本在“安全跳过”或 `ALTER TABLE` 之前都会执行全量孤立引用检查。若发现历史孤立 `category_id`（例如曾临时关闭 `FOREIGN_KEY_CHECKS` 导入数据），脚本会中止并保留原数据与原外键不变；仅在约束合法且无孤立数据时才会安全跳过或添加外键。可按以下 SQL 定位问题行，人工修复后再重跑迁移脚本：
+
+```sql
+SELECT a.id, a.title, a.category_id, a.status, a.deleted
+FROM cms_article a
+LEFT JOIN cms_category c ON c.id = a.category_id
+WHERE c.id IS NULL;
 ```
 
 ## 构建和启动
