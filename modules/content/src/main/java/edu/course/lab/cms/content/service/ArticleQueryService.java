@@ -30,13 +30,16 @@ public class ArticleQueryService {
 
     @Transactional(readOnly = true)
     public PageResult<ArticleView> listVisible(CurrentUser user, ArticleSearchQuery query) {
-        List<Long> categoryIds = categories.effectiveCategoryIds(0L);
+        if (query.getFrom() != null && query.getTo() != null && !query.getFrom().isBefore(query.getTo())) {
+            throw ContentExceptions.badRequest("INVALID_TIME_RANGE", "开始时间必须早于结束时间");
+        }
+        List<Long> categoryIds = visibleCategoryIds(query.getCategoryId());
         if (categoryIds.isEmpty()) {
             return new PageResult<>(List.of(), query.getPage(), query.getSize(), 0);
         }
         var page = new Page<Article>(query.getPage(), query.getSize());
         List<Article> items = articles.searchVisible(
-                page, user.labTypeId(), categoryIds, null, null, null);
+                page, user.labTypeId(), categoryIds, keywordLike(query.getKeyword()), query.getFrom(), query.getTo());
         return new PageResult<>(items.stream().map(ArticleView::from).toList(),
                 page.getCurrent(), page.getSize(), page.getTotal());
     }

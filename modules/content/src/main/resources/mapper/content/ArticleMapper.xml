@@ -29,7 +29,7 @@
               #{categoryId}
           </foreach>
           <if test="keywordLike != null and keywordLike != ''">
-              AND (title LIKE #{keywordLike} OR body LIKE #{keywordLike})
+              AND (title LIKE #{keywordLike} ESCAPE '\\' OR body LIKE #{keywordLike} ESCAPE '\\')
           </if>
           <if test="publishedFrom != null">
               AND published_at &gt;= #{publishedFrom}
