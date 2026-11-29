@@ -190,6 +190,31 @@ class ArticleWorkflowTest {
         assertEquals(ArticleStatus.PUBLISHED, articles.get(id).getStatus());
     }
 
+    @Test
+    void nonCategoryDataIntegrityViolationsAreNotMaskedAsCategoryNotFound() {
+        var delegate = InMemoryContentSupport.articles(articles);
+        var failingMapper = (edu.course.lab.cms.content.mapper.ArticleMapper) java.lang.reflect.Proxy.newProxyInstance(
+                edu.course.lab.cms.content.mapper.ArticleMapper.class.getClassLoader(),
+                new Class<?>[]{edu.course.lab.cms.content.mapper.ArticleMapper.class},
+                (proxy, method, args) -> {
+                    if ("insert".equals(method.getName())) {
+                        var otherFk = new java.sql.SQLIntegrityConstraintViolationException(
+                                "Cannot add or update a child row: a foreign key constraint fails (`cms`.`cms_article`, CONSTRAINT `fk_article_author` FOREIGN KEY (`author_id`) REFERENCES `sys_user` (`id`))",
+                                "23000", 1452);
+                        throw new org.springframework.dao.DataIntegrityViolationException("other fk", otherFk);
+                    }
+                    return method.invoke(delegate, args);
+                });
+        var catalog = InMemoryContentSupport.catalog(
+                new CategoryView(3, 0, "安全通报", 30, true),
+                new CategoryView(106, 3, "机电类通报", 20, true));
+        var failingCommands = new ArticleCommandService(failingMapper, InMemoryContentSupport.reviews(reviews),
+                catalog, catalog, audit);
+
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                () -> failingCommands.create(author, draft("其他外键冲突", VisibilityScope.ALL, null)));
+    }
+
     private long submitDraft() {
         return submitDraft("机电设备安全通报");
     }

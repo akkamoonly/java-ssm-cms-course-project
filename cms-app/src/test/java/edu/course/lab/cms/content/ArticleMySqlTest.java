@@ -2,26 +2,39 @@
 package edu.course.lab.cms.content;
 
 import edu.course.lab.cms.app.PersistenceConfig;
+import edu.course.lab.cms.content.mapper.ArticleMapper;
+import edu.course.lab.cms.content.mapper.ReviewRecordMapper;
 import edu.course.lab.cms.content.model.ArticleStatus;
 import edu.course.lab.cms.content.model.ReviewResult;
 import edu.course.lab.cms.content.model.VisibilityScope;
 import edu.course.lab.cms.content.service.ArticleCommandGateway;
 import edu.course.lab.cms.content.service.ArticleCommandService;
 import edu.course.lab.cms.content.service.ArticleQueryService;
+import edu.course.lab.cms.content.spi.CategoryCatalog;
+import edu.course.lab.cms.content.spi.CategoryView;
+import edu.course.lab.cms.content.spi.LabTypeCatalog;
 import edu.course.lab.cms.content.web.ArticleDraftRequest;
 import edu.course.lab.cms.content.web.ArticleSearchQuery;
 import edu.course.lab.cms.content.web.PublishBatchRequest;
 import edu.course.lab.cms.content.web.ReviewRequest;
 import edu.course.lab.cms.platform.api.ApiException;
 import edu.course.lab.cms.platform.audit.AuditConstants;
+import edu.course.lab.cms.platform.audit.AuditService;
 import edu.course.lab.cms.platform.session.CurrentUser;
+import edu.course.lab.cms.taxonomy.service.CategoryAdminService;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -119,6 +132,140 @@ class ArticleMySqlTest {
                     jdbc.update("DELETE FROM lab_type WHERE id IN (1, 2)");
                 }
             }
+        }
+    }
+
+    @Test
+    void createAndUpdateReturnCategoryNotFoundWhenCategoryDeletedConcurrentlyUnderRepeatableRead() throws Exception {
+        try (var context = new AnnotationConfigApplicationContext(PersistenceConfig.class)) {
+            var categoryAdmin = context.getBean(CategoryAdminService.class);
+            var realCatalog = context.getBean(CategoryCatalog.class);
+            var labTypeCatalog = context.getBean(LabTypeCatalog.class);
+            var articleMapper = context.getBean(ArticleMapper.class);
+            var reviewMapper = context.getBean(ReviewRecordMapper.class);
+            var auditService = context.getBean(AuditService.class);
+            var txManager = context.getBean(PlatformTransactionManager.class);
+            var realCommands = context.getBean(ArticleCommandService.class);
+            var jdbc = new JdbcTemplate(context.getBean(DataSource.class));
+            String tag = TAG_PREFIX + "并发删类-" + System.nanoTime();
+            Long existingArticleId = null;
+            Long createRaceCatId = null;
+            Long updateRaceCatId = null;
+            var executor = Executors.newSingleThreadExecutor();
+            try {
+                // 场景 A：新增文章在 REPEATABLE READ 事务中先读到分类，另一事务删除并提交后写入被 fk_article_category 拒绝
+                createRaceCatId = categoryAdmin.create(9101L, 3L, tag + "-新增竞态", 80, true).id();
+                long targetCreateCatId = createRaceCatId;
+                var createReadLatch = new CountDownLatch(1);
+                var createDeletedLatch = new CountDownLatch(1);
+                var createDeleter = executor.submit(() -> {
+                    awaitLatch(createReadLatch);
+                    categoryAdmin.delete(9101L, targetCreateCatId);
+                    createDeletedLatch.countDown();
+                    return null;
+                });
+                var createLatchedCommands = new ArticleCommandService(
+                        articleMapper, reviewMapper,
+                        latchingCatalog(realCatalog, targetCreateCatId, createReadLatch, createDeletedLatch),
+                        labTypeCatalog, auditService);
+                var createTx = new TransactionTemplate(txManager);
+                var createReq = draft(tag + "-并发新增文章", VisibilityScope.ALL, null);
+                createReq.setCategoryId(targetCreateCatId);
+
+                var createErr = assertThrows(ApiException.class,
+                        () -> createTx.execute(status -> createLatchedCommands.create(AUTHOR, createReq)));
+                createDeleter.get(10, TimeUnit.SECONDS);
+                assertEquals(400, createErr.status().value());
+                assertEquals("CATEGORY_NOT_FOUND", createErr.code());
+                assertEquals(0L, jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM cms_article WHERE title = ?", Long.class, tag + "-并发新增文章"),
+                        "并发新增失败后不得残留文章记录");
+
+                // 场景 B：编辑文章在 REPEATABLE READ 事务中先读到目标分类，另一事务删除并提交后更新被 fk_article_category 拒绝
+                var originalReq = draft(tag + "-编辑原稿", VisibilityScope.ALL, null);
+                originalReq.setBody("并发编辑前的原始正文");
+                existingArticleId = realCommands.create(AUTHOR, originalReq).id();
+                long articleId = existingArticleId;
+
+                updateRaceCatId = categoryAdmin.create(9101L, 3L, tag + "-编辑竞态", 81, true).id();
+                long targetUpdateCatId = updateRaceCatId;
+                var updateReadLatch = new CountDownLatch(1);
+                var updateDeletedLatch = new CountDownLatch(1);
+                var updateDeleter = executor.submit(() -> {
+                    awaitLatch(updateReadLatch);
+                    categoryAdmin.delete(9101L, targetUpdateCatId);
+                    updateDeletedLatch.countDown();
+                    return null;
+                });
+                var updateLatchedCommands = new ArticleCommandService(
+                        articleMapper, reviewMapper,
+                        latchingCatalog(realCatalog, targetUpdateCatId, updateReadLatch, updateDeletedLatch),
+                        labTypeCatalog, auditService);
+                var updateTx = new TransactionTemplate(txManager);
+                var editReq = draft(tag + "-并发改名", VisibilityScope.ALL, null);
+                editReq.setBody("并发编辑后的新正文");
+                editReq.setCategoryId(targetUpdateCatId);
+
+                var updateErr = assertThrows(ApiException.class,
+                        () -> updateTx.execute(status -> updateLatchedCommands.update(AUTHOR, articleId, editReq)));
+                updateDeleter.get(10, TimeUnit.SECONDS);
+                assertEquals(400, updateErr.status().value());
+                assertEquals("CATEGORY_NOT_FOUND", updateErr.code());
+
+                var persisted = jdbc.queryForMap(
+                        "SELECT title, body, category_id FROM cms_article WHERE id = ?", articleId);
+                assertEquals(tag + "-编辑原稿", persisted.get("title"), "并发编辑失败后原标题应保持不变");
+                assertEquals("并发编辑前的原始正文", persisted.get("body"), "并发编辑失败后原正文应保持不变");
+                assertEquals(106L, ((Number) persisted.get("category_id")).longValue(), "并发编辑失败后原分类应保持不变");
+            } finally {
+                executor.shutdownNow();
+                if (existingArticleId != null) {
+                    jdbc.update("DELETE FROM cms_article WHERE id = ?", existingArticleId);
+                }
+                jdbc.update("DELETE FROM cms_article WHERE title = ?", tag + "-并发新增文章");
+                if (createRaceCatId != null) {
+                    jdbc.update("DELETE FROM cms_category WHERE id = ?", createRaceCatId);
+                }
+                if (updateRaceCatId != null) {
+                    jdbc.update("DELETE FROM cms_category WHERE id = ?", updateRaceCatId);
+                }
+            }
+        }
+    }
+
+    private static CategoryCatalog latchingCatalog(CategoryCatalog delegate, long watchedCategoryId,
+            CountDownLatch onRead, CountDownLatch waitDeleted) {
+        return new CategoryCatalog() {
+            @Override
+            public Optional<CategoryView> findById(long categoryId) {
+                Optional<CategoryView> result = delegate.findById(categoryId);
+                if (categoryId == watchedCategoryId && result.isPresent()) {
+                    onRead.countDown();
+                    awaitLatch(waitDeleted);
+                }
+                return result;
+            }
+
+            @Override
+            public boolean isPublishable(long categoryId) {
+                return delegate.isPublishable(categoryId);
+            }
+
+            @Override
+            public List<Long> effectiveCategoryIds(long parentId) {
+                return delegate.effectiveCategoryIds(parentId);
+            }
+        };
+    }
+
+    private static void awaitLatch(CountDownLatch latch) {
+        try {
+            if (!latch.await(10, TimeUnit.SECONDS)) {
+                throw new AssertionError("等待并发同步点超时");
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("等待并发同步点被中断", exception);
         }
     }
 

@@ -62,7 +62,7 @@
 
 1. 树查询先批量取全表，再按 `parent_id` 组树，同级按 `sort_order` 升序、`id` 升序，保证顺序稳定。单次请求只有一次分类查询。
 2. 换父级前校验：父级存在（`0` 表示根）、新父级不是自身、沿 `parent_id` 上溯不出现自身，链条超过 64 层按非法处理。
-3. 删除前先查子分类；文章引用由模块 C 的 `cms_article.category_id` 外键兜底，触发 `DataIntegrityViolationException` 时统一返回 `CATEGORY_IN_USE`。C 也可以用 `CategoryArticleReference` 实现前置检查，模块 B 通过 `ObjectProvider` 可选装配，不实现时不影响启动。
+3. 删除前先查子分类；完整应用已在 `cms-app` 的 `PersistenceConfig` 中装配 `CategoryArticleReference`（委托给模块 C 的 `ArticleCategoryUsage`）执行全量文章引用前置检查（含软删除文章），同时由 `cms_article.category_id` 外键 `fk_article_category` 提供并发兜底，引用冲突统一返回 `409 CATEGORY_IN_USE`。
 4. 启停只改自身 `enabled`，级联影响在读取时计算：祖先停用则整条子树对读者不可见。启停使用原状态做联合条件更新，避免重复或并发提交改乱状态；成功记录在业务事务内调用 `AuditService.recordSuccess`，动作取 `ENABLE_CATEGORY`/`DISABLE_CATEGORY`，对象类型 `CATEGORY`。
 5. 排序接口只接受同一父级下的分类 ID，按传入顺序以 10 为步长重排 `sort_order`；重复 ID、跨父级 ID 直接拒绝。
 6. 名称统一 `strip` 后入库，空名或超过 64 字符拒绝。
@@ -70,7 +70,7 @@
 ## 交给其他模块的接口
 
 - 给 C：`CategoryQueryService.findById`（按 ID 查分类快照）、`isPublishable`（分类及全部祖先有效才可发布）、`effectiveCategoryIds`（取有效子孙 ID，`0` 表示全站）；统一使用 `categoryId`。
-- 给 A：后台写操作统一要求 `category:manage`，权限标识按共享草案使用小写点分格式。
+- 给 A：后台写操作统一要求 `category:manage`，与模块 A 的 `002-identity.sql` 冒号权限格式对齐。
 - 给 D：启停动作走 `AuditConstants` 现有常量，未改动平台代码。
 
 待 C 建立文章表后补：读者列表、搜索、详情过滤共用 `isPublishable` / `effectiveCategoryIds`，停用分类下的文章随分类一起隐藏。
@@ -97,8 +97,8 @@
 - `@Transactional` 使 `CategoryService` 成为 JDK 动态代理，只能按接口类型注入；因此拆出 `CategoryQueryService` 与 `CategoryAdminService`，控制器只依赖接口。
 - 部署 `cms.war` 到 Tomcat 后，`/api/health`、`/api/health/db` 与 `/api/categories/tree` 均返回 200，匿名访问管理端接口返回 401（`UNAUTHENTICATED`）。
 
-## 待联调
+## 联调状态
 
-- A 落地 `CurrentUserProvider` 后，后台接口的 `category:manage` 由真实会话判定；目前无会话一律 401，无法演示作者/管理员差异。
-- 与 C 确认 `CategoryArticleReference` 是否实现前置引用检查，以及读者端是否统一调用 `isPublishable`。
-- 与 D 确认分类启停的审计记录能在 `/api/audit/logs` 中按 `CATEGORY` 与动作筛选出来。
+- A 的 `CurrentUserProvider` 会话实现已接入，后台接口的 `category:manage` 已按真实登录会话完成验证（管理员 200、读者 403、匿名 401）。
+- C 的 `ArticleCategoryUsage` 已在 `PersistenceConfig` 中注册为 `CategoryArticleReference`，并启用 `fk_article_category` 外键；读者端已统一调用 `isPublishable` / `effectiveCategoryIds`。
+- 分类启停审计记录已在 `/api/audit/logs` 中验证可按 `DISABLE_CATEGORY` / `ENABLE_CATEGORY` 查出。

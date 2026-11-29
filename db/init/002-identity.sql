@@ -76,7 +76,7 @@ INSERT INTO sys_role (id, code, name, description) VALUES
     (3, 'REVIEWER', '审核员', '审核文章，退回或通过'),
     (4, 'ADMIN',    '管理员', '账号、角色、分类与审计管理');
 
--- 权限标识：小写点分格式，与 B、C、D 对齐
+-- 权限标识：业务模块统一使用冒号格式（user:manage、category:manage、article:*），审计模块保留 D 的 audit.read
 INSERT INTO sys_permission (id, code, name, description) VALUES
     (1, 'user:manage',      '账号与角色管理', '维护账户、角色分配与实验室类别'),
     (2, 'category:manage',  '分类管理',       '维护内容分类树（B 模块使用）'),

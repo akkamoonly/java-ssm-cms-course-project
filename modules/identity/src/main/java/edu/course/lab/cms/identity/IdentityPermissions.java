@@ -1,6 +1,6 @@
 package edu.course.lab.cms.identity;
 
-/** 权限标识常量，与 B、C、D 在共享接口草案中对齐（小写点分格式）。 */
+/** 权限标识常量（业务权限采用冒号格式，审计权限保留 D 的 audit.read）。 */
 public final class IdentityPermissions {
     public static final String USER_MANAGE = "user:manage";
     public static final String CATEGORY_MANAGE = "category:manage";

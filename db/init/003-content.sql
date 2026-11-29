@@ -42,12 +42,12 @@ CREATE TABLE IF NOT EXISTS cms_review_record (
     KEY idx_review_reviewer (reviewer_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 合入 A/B 后可追加的外键（先不要在未导入 002 的库上执行）：
+-- 新库建表已包含 fk_article_category；按旧版 003 建出的库请执行 db/migration/001-add-article-category-fk.sql，
+-- 不要通过重跑本建表脚本或手工重复添加 fk_article_category 升级。
+-- 如需追加其余可选外键（须先导入 002-identity.sql）：
 -- ALTER TABLE cms_article
 --     ADD CONSTRAINT fk_article_author
 --         FOREIGN KEY (author_id) REFERENCES sys_user (id),
---     ADD CONSTRAINT fk_article_category
---         FOREIGN KEY (category_id) REFERENCES cms_category (id),
 --     ADD CONSTRAINT fk_article_target_lab_type
 --         FOREIGN KEY (target_lab_type_id) REFERENCES lab_type (id);
 -- ALTER TABLE cms_review_record

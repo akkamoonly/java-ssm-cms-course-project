@@ -17,6 +17,7 @@ import edu.course.lab.cms.content.web.ArticleView;
 import edu.course.lab.cms.platform.audit.AuditConstants;
 import edu.course.lab.cms.platform.audit.AuditService;
 import edu.course.lab.cms.platform.session.CurrentUser;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -58,7 +59,7 @@ public class ArticleCommandService {
         try {
             articles.insert(article);
         } catch (DataIntegrityViolationException exception) {
-            if (categories.findById(request.getCategoryId()).isEmpty()) {
+            if (isCategoryForeignKeyViolation(exception)) {
                 throw ContentExceptions.badRequest("CATEGORY_NOT_FOUND", "分类不存在");
             }
             throw exception;
@@ -82,7 +83,7 @@ public class ArticleCommandService {
                     request.getVisibility(),
                     resolvedTargetLabType(request));
         } catch (DataIntegrityViolationException exception) {
-            if (categories.findById(request.getCategoryId()).isEmpty()) {
+            if (isCategoryForeignKeyViolation(exception)) {
                 throw ContentExceptions.badRequest("CATEGORY_NOT_FOUND", "分类不存在");
             }
             throw exception;
@@ -263,5 +264,22 @@ public class ArticleCommandService {
 
     private static String normalizeTitle(String title) {
         return title == null ? "" : title.strip();
+    }
+
+    /**
+     * 仅识别 MySQL 1452 / SQLState 23000 且指向 fk_article_category 的外键冲突，
+     * 避免 REPEATABLE READ 下同事务重查仍读到已删分类，同时不吞掉其他约束异常。
+     */
+    private static boolean isCategoryForeignKeyViolation(DataIntegrityViolationException exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof SQLException sql
+                    && sql.getErrorCode() == 1452
+                    && "23000".equals(sql.getSQLState())
+                    && sql.getMessage() != null
+                    && sql.getMessage().contains("fk_article_category")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

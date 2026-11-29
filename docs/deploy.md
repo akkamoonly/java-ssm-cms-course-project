@@ -6,7 +6,11 @@
 
 ## 初始化数据库
 
-使用 MySQL 客户端登录具有建库权限的账号（Windows 下建议附加 `--default-character-set=utf8mb4` 避免中文乱码），在仓库根目录依次执行以下 SQL。演示需要时再导入 `003-content-demo.sql`。为应用配置指向该库的账号，运行时账号至少需要读取和写入应用所用表。
+使用 MySQL 客户端登录具有建库权限的账号（Windows 下建议附加 `--default-character-set=utf8mb4` 避免中文乱码），在仓库根目录按以下说明执行 SQL。为应用配置指向该库的账号，运行时账号至少需要读取和写入应用所用表。
+
+### 新库初始化
+
+全新数据库依次执行以下脚本，`003-content.sql` 建表时已包含 `cms_article.category_id -> cms_category.id` 外键（`fk_article_category`）。演示需要时再导入 `003-content-demo.sql`。
 
 ```sql
 CREATE DATABASE IF NOT EXISTS lab_safety_cms CHARACTER SET utf8mb4;
@@ -17,6 +21,26 @@ SOURCE db/init/002-taxonomy.sql;
 SOURCE db/init/003-content.sql;
 -- 演示需要时再导入示例文章：
 -- SOURCE db/init/003-content-demo.sql;
+```
+
+### 旧库升级（已按早期版本 `003-content.sql` 建库）
+
+由于 `CREATE TABLE IF NOT EXISTS` 不会修改已有表，旧库**不能**通过重跑 `003-content.sql` 来补齐外键。请在目标库执行独立且可重复执行的迁移脚本：
+
+```sql
+USE lab_safety_cms;
+SOURCE db/migration/001-add-article-category-fk.sql;
+```
+
+该迁移脚本会：
+1. 检查现有约束：若 `fk_article_category`（或等价非级联外键）已存在则安全跳过；若存在同名但定义不符的约束则明确报错。
+2. 在添加外键前检查全量文章（**包含 `deleted = 1` 的软删除文章**）是否存在孤立 `category_id`。若发现不一致数据，脚本会中止并保留原数据不变；可按以下 SQL 定位问题行，人工修复后再重跑迁移脚本：
+
+```sql
+SELECT a.id, a.title, a.category_id, a.status, a.deleted
+FROM cms_article a
+LEFT JOIN cms_category c ON c.id = a.category_id
+WHERE c.id IS NULL;
 ```
 
 ## 构建和启动

@@ -4,7 +4,7 @@
 
 ## 交付物
 
-- [建表 SQL](../../db/init/003-content.sql)（在 D 的 `001-platform.sql` 之后执行；合入 A/B 后按 `002-identity.sql` → `002-taxonomy.sql` → `003-content.sql` 的顺序初始化。外键先以注释形式预留，避免单独执行 003 时因缺少 `sys_user` / `cms_category` / `lab_type` 失败）
+- [建表 SQL](../../db/init/003-content.sql)（正式建表依赖 `002-taxonomy.sql` 创建的 `cms_category` 表，新库初始化顺序为 `001-platform.sql` → `002-identity.sql` → `002-taxonomy.sql` → `003-content.sql`，新库已直接启用 `fk_article_category` 外键；已按早期 003 建库的旧库请执行迁移脚本 [001-add-article-category-fk.sql](../../db/migration/001-add-article-category-fk.sql)）
 - 模块代码 `src/main/java/edu/course/lab/cms/content/`（entity / mapper / spi / service / controller）
 - 测试放在 `cms-app/src/test/java/edu/course/lab/cms/content/`（单元 + MockMvc + 真实 MySQL 集成），与 B、D 把 HTTP / 集成测试放在 cms-app 的做法一致
 - 本文档（含状态机、权限标识、接口清单、与 A/B 对齐说明和验证记录）
@@ -98,7 +98,7 @@ A、B 的 PR 尚未合入 main。content 模块只依赖 `cms-platform`，**不*
 
 默认实现用 JDBC 直接查询 `cms_category` / `lab_type`（表缺失时不会在启动阶段失败，只在真正访问时由业务返回错误）。另外提供一个仅在 classpath 上已有 A/B 类时才注册的适配器（反射查找 `CategoryQueryService` / `LabTypeService`，主代码不引用这些类名），合入后优先走 A/B 的服务。
 
-B 期望 C 实现 `edu.course.lab.cms.taxonomy.service.CategoryArticleReference#countByCategoryId`，供删除分类前检查引用。C **不会**在 content 包里复制一份同名接口（合入会冲突）。本模块提供 `edu.course.lab.cms.content.support.ArticleCategoryUsage#countByCategoryId`；合入 B 后由适配器在接口存在时把该 Bean 注册为 `CategoryArticleReference`，或由 D/C 补上一行 `implements CategoryArticleReference`。
+B 期望 C 实现 `edu.course.lab.cms.taxonomy.service.CategoryArticleReference#countByCategoryId`，供删除分类前检查引用。本模块提供 `edu.course.lab.cms.content.support.ArticleCategoryUsage#countByCategoryId`（统计分类下全部文章引用，含 `deleted = 1` 的软删除文章，与 `fk_article_category` 语义一致）；完整应用已在 `cms-app` 的 `PersistenceConfig` 中注册 `CategoryArticleReference` 适配器 Bean 委托到 `ArticleCategoryUsage`。
 
 ## 审计接入
 
@@ -106,17 +106,17 @@ B 期望 C 实现 `edu.course.lab.cms.taxonomy.service.CategoryArticleReference#
 
 ## 给 D / A / B 的知会
 
-1. `docs/deploy.md` 初始化顺序建议追加：`SOURCE db/init/002-identity.sql`、`SOURCE db/init/002-taxonomy.sql`、`SOURCE db/init/003-content.sql`。003 可单独执行（未加外键）；演示稿件见同目录的演示 SQL，需在 A/B 演示数据之后导入。
-2. 权限标识请以 A 的冒号形式为准（`article:create` 等），不要再用草案中的 `article.submit`。
+1. `docs/deploy.md` 已明确新库初始化顺序为 `001-platform.sql` → `002-identity.sql` → `002-taxonomy.sql` → `003-content.sql`（演示需要时再导入 `003-content-demo.sql`）。正式 `003-content.sql` 依赖 `cms_category` 并已启用 `fk_article_category` 外键；按旧版 003 建库的环境需执行 `db/migration/001-add-article-category-fk.sql` 升级，不可重跑建表脚本代替迁移。
+2. 权限标识统一以 A 实际落地的冒号形式为准（`article:create`、`article:submit`、`article:review`、`article:publish`、`category:manage`、`user:manage`），审计模块保留 D 的 `audit.read`。
 3. 合入 A 后，C 使用已有的 `CurrentUserProvider` 与 `LabTypeService.isValid`（适配器会优先委托）。
-4. 合入 B 后，发布与读者过滤使用 `CategoryQueryService`；删除分类前可通过 `CategoryArticleReference` 前置检查。若仍希望用外键兜底，可在联调时把 003 里注释掉的 FK 打开。
+4. 合入 B 后，发布与读者过滤使用 `CategoryQueryService`；完整应用已通过 `PersistenceConfig` 注册 `CategoryArticleReference` 适配器执行删除前引用检查，并由 `fk_article_category` 外键提供数据库并发兜底（软删除文章仍算引用）。
 5. 本模块不修改 platform / identity / taxonomy 主代码，也不改父 POM；cms-app 只增加 C 的测试。
 
 ## 设计说明与已知坑
 
 - 路径变量必须写 `@PathVariable("articleId")`，父工程未开 `-parameters`。
 - 时间字段 UTC；`createdAt` INSERT fill，`updatedAt` INSERT_UPDATE fill，与平台 `TimestampFillHandler` 一致。
-- 单独初始化 003 时不加指向 `cms_category` / `lab_type` / `sys_user` 的外键，以免 A/B 未合入时建表失败。列已预留，SQL 内用注释给出合入后可追加的约束。
+- 正式 `003-content.sql` 已启用 `fk_article_category` 外键并依赖 `cms_category`；指向 `lab_type` / `sys_user` 的其余可选外键仍在 SQL 末尾以注释保留，旧库补齐 `fk_article_category` 需执行 `db/migration/001-add-article-category-fk.sql`。
 - 集成测试使用独立库（例如 `lab_safety_cms_c_test`），不写入用户作业用的 `test` 库；测试结束清理本模块插入的数据。
 - 默认实现不依赖 A/B 的类；本地验证分类/类别时，集成测试会自建最小的 `cms_category` / `lab_type`。
 
