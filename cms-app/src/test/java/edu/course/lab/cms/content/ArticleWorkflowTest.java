@@ -192,23 +192,26 @@ class ArticleWorkflowTest {
 
     @Test
     void exactCategoryForeignKeyIsMappedToCategoryNotFoundOnCreateAndUpdate() {
-        var exactFk = new java.sql.SQLIntegrityConstraintViolationException(
-                "Cannot add or update a child row: a foreign key constraint fails (`cms`.`cms_article`, CONSTRAINT `fk_article_category` FOREIGN KEY (`category_id`) REFERENCES `cms_category` (`id`))",
-                "23000", 1452);
-        var createFailing = commandsWithWriteFailure("insert",
-                new org.springframework.dao.DataIntegrityViolationException("fk_article_category", exactFk));
-        var createErr = assertThrows(ApiException.class,
-                () -> createFailing.create(author, draft("并发新增外键", VisibilityScope.ALL, null)));
-        assertEquals(400, createErr.status().value());
-        assertEquals("CATEGORY_NOT_FOUND", createErr.code());
-
         long id = commands.create(author, draft("编辑外键原稿", VisibilityScope.ALL, null)).id();
-        var updateFailing = commandsWithWriteFailure("casUpdateDraft",
-                new org.springframework.dao.DataIntegrityViolationException("fk_article_category", exactFk));
-        var updateErr = assertThrows(ApiException.class,
-                () -> updateFailing.update(author, id, draft("并发编辑外键", VisibilityScope.ALL, null)));
-        assertEquals(400, updateErr.status().value());
-        assertEquals("CATEGORY_NOT_FOUND", updateErr.code());
+        for (String constraintName : List.of("fk_article_category", "FK_ARTICLE_CATEGORY", "Fk_Article_Category")) {
+            var exactFk = new java.sql.SQLIntegrityConstraintViolationException(
+                    "Cannot add or update a child row: a foreign key constraint fails (`cms`.`cms_article`, CONSTRAINT `"
+                            + constraintName + "` FOREIGN KEY (`category_id`) REFERENCES `cms_category` (`id`))",
+                    "23000", 1452);
+            var createFailing = commandsWithWriteFailure("insert",
+                    new org.springframework.dao.DataIntegrityViolationException(constraintName, exactFk));
+            var createErr = assertThrows(ApiException.class,
+                    () -> createFailing.create(author, draft("并发新增外键-" + constraintName, VisibilityScope.ALL, null)));
+            assertEquals(400, createErr.status().value());
+            assertEquals("CATEGORY_NOT_FOUND", createErr.code());
+
+            var updateFailing = commandsWithWriteFailure("casUpdateDraft",
+                    new org.springframework.dao.DataIntegrityViolationException(constraintName, exactFk));
+            var updateErr = assertThrows(ApiException.class,
+                    () -> updateFailing.update(author, id, draft("并发编辑外键-" + constraintName, VisibilityScope.ALL, null)));
+            assertEquals(400, updateErr.status().value());
+            assertEquals("CATEGORY_NOT_FOUND", updateErr.code());
+        }
     }
 
     @Test
@@ -223,17 +226,20 @@ class ArticleWorkflowTest {
                         new org.springframework.dao.DataIntegrityViolationException("other fk", unrelatedFk))
                         .create(author, draft("无关外键", VisibilityScope.ALL, null)));
 
-        var shadowFk = new java.sql.SQLIntegrityConstraintViolationException(
-                "Cannot add or update a child row: a foreign key constraint fails (`cms`.`cms_article`, CONSTRAINT `fk_article_category_shadow` FOREIGN KEY (`category_id`) REFERENCES `cms_category` (`id`))",
-                "23000", 1452);
-        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
-                () -> commandsWithWriteFailure("insert",
-                        new org.springframework.dao.DataIntegrityViolationException("shadow fk", shadowFk))
-                        .create(author, draft("相似名外键新增", VisibilityScope.ALL, null)));
-        assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
-                () -> commandsWithWriteFailure("casUpdateDraft",
-                        new org.springframework.dao.DataIntegrityViolationException("shadow fk", shadowFk))
-                        .update(author, existingId, draft("相似名外键编辑", VisibilityScope.ALL, null)));
+        for (String shadowName : List.of("fk_article_category_shadow", "FK_ARTICLE_CATEGORY_SHADOW", "Fk_Article_Category_Shadow")) {
+            var shadowFk = new java.sql.SQLIntegrityConstraintViolationException(
+                    "Cannot add or update a child row: a foreign key constraint fails (`cms`.`cms_article`, CONSTRAINT `"
+                            + shadowName + "` FOREIGN KEY (`category_id`) REFERENCES `cms_category` (`id`))",
+                    "23000", 1452);
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> commandsWithWriteFailure("insert",
+                            new org.springframework.dao.DataIntegrityViolationException(shadowName, shadowFk))
+                            .create(author, draft("相似名外键新增-" + shadowName, VisibilityScope.ALL, null)));
+            assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    () -> commandsWithWriteFailure("casUpdateDraft",
+                            new org.springframework.dao.DataIntegrityViolationException(shadowName, shadowFk))
+                            .update(author, existingId, draft("相似名外键编辑-" + shadowName, VisibilityScope.ALL, null)));
+        }
 
         var duplicateKey = new java.sql.SQLIntegrityConstraintViolationException(
                 "Duplicate entry '1' for key 'cms_article.PRIMARY'",

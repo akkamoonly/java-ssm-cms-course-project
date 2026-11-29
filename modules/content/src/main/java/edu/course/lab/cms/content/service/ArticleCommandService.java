@@ -31,7 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ArticleCommandService {
     private static final Pattern CATEGORY_FK_CONSTRAINT_PATTERN = Pattern.compile(
-            "CONSTRAINT\\s+(?:`fk_article_category`|\"fk_article_category\"|'fk_article_category'|fk_article_category(?=[\\s,)]|$))");
+            "CONSTRAINT\\s+(?:`fk_article_category`|\"fk_article_category\"|'fk_article_category'|fk_article_category(?=[\\s,)]|$))",
+            Pattern.CASE_INSENSITIVE);
 
     private final ArticleMapper articles;
     private final ReviewRecordMapper reviews;

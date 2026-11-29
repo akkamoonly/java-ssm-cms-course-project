@@ -32,11 +32,11 @@ USE lab_safety_cms;
 SOURCE db/migration/001-add-article-category-fk.sql;
 ```
 
-该迁移脚本遵循固定约束名契约（应用层 `ArticleCommandService` 按固定约束名 `fk_article_category` 识别分类外键失败并返回 `400 CATEGORY_NOT_FOUND`）：
+该迁移脚本遵循固定约束名契约（应用层 `ArticleCommandService` 按固定约束名 `fk_article_category` 大小写无关精确匹配识别分类外键失败并返回 `400 CATEGORY_NOT_FOUND`；新库与迁移新建均使用标准小写 `fk_article_category`）：
 1. **全面检查 `category_id` 相关约束**：
-   - **安全跳过条件**：当且仅当 `cms_article` 上存在唯一且定义完全匹配的 `fk_article_category`（单列 `category_id` 指向**当前库** `cms_category(id)`，`DELETE_RULE` 与 `UPDATE_RULE` 均为 `RESTRICT` 或 `NO ACTION`），且不存在任何其他涉及 `category_id` 的异名外键时，脚本安全跳过。
-   - **冲突与异名中止**：若存在任何同名但定义不符的约束（如 `ON DELETE CASCADE`、跨库外键、`UNIQUE` 约束、列/目标不符），或存在任何涉及 `category_id` 的异名外键（包括异名 `CASCADE`、异名跨库外键或结构等价但名称不同的外键），脚本均会输出约束元数据并明确中止，绝不自动删除未知约束或并存重复外键。若旧库存在结构正确但名称不同的外键，请按安全零窗口顺序人工标准化：先添加 `fk_article_category`，再删除旧的异名外键，随后复跑迁移脚本确认通过。与 `category_id` 无关的外键（如 `author_id`）不受影响。
-2. **孤立引用检查（包含 `deleted = 1` 的软删除文章）**：在添加外键前检查全量文章是否存在孤立 `category_id`。若发现不一致数据，脚本会中止并保留原数据不变；可按以下 SQL 定位问题行，人工修复后再重跑迁移脚本：
+   - **冲突与异名中止**：若存在任何同名但定义不符的约束（如 `ON DELETE CASCADE`、跨库外键、`UNIQUE` 约束、列/目标不符），或存在任何涉及 `category_id` 的异名外键（包括异名 `CASCADE`、异名跨库外键或结构等价但实际名称不同的外键），脚本均会输出约束元数据并明确中止，绝不自动删除未知约束或并存重复外键。若旧库存在结构正确但名称不同的外键，请按安全零窗口顺序人工标准化：先添加 `fk_article_category`，再删除旧的异名外键，随后复跑迁移脚本确认通过。与 `category_id` 无关的外键（如 `author_id`）不受影响。
+2. **全量孤立引用检查（包含 `deleted = 0` 与 `deleted = 1` 的软删除文章）**：
+   - **无论库中是待补齐外键，还是已经存在正确的 `fk_article_category`**，脚本在“安全跳过”或 `ALTER TABLE` 之前都会执行全量孤立引用检查。若发现历史孤立 `category_id`（例如曾临时关闭 `FOREIGN_KEY_CHECKS` 导入数据），脚本会中止并保留原数据与原外键不变；仅在约束合法且无孤立数据时才会安全跳过或添加外键。可按以下 SQL 定位问题行，人工修复后再重跑迁移脚本：
 
 ```sql
 SELECT a.id, a.title, a.category_id, a.status, a.deleted
