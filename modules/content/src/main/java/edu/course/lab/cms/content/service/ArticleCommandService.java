@@ -1,0 +1,111 @@
+
+package edu.course.lab.cms.content.service;
+
+import edu.course.lab.cms.content.model.Article;
+import edu.course.lab.cms.content.model.ArticleStatus;
+import edu.course.lab.cms.content.model.VisibilityScope;
+import edu.course.lab.cms.content.mapper.ArticleMapper;
+import edu.course.lab.cms.content.spi.CategoryCatalog;
+import edu.course.lab.cms.content.spi.LabTypeCatalog;
+import edu.course.lab.cms.content.support.ContentExceptions;
+import edu.course.lab.cms.content.web.ArticleDraftRequest;
+import edu.course.lab.cms.content.web.ArticleView;
+import edu.course.lab.cms.platform.session.CurrentUser;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ArticleCommandService {
+    private final ArticleMapper articles;
+    private final CategoryCatalog categories;
+    private final LabTypeCatalog labTypes;
+
+    public ArticleCommandService(ArticleMapper articles, CategoryCatalog categories, LabTypeCatalog labTypes) {
+        this.articles = articles;
+        this.categories = categories;
+        this.labTypes = labTypes;
+    }
+
+    @Transactional
+    public ArticleView create(CurrentUser user, ArticleDraftRequest request) {
+        applyDraftFields(new Article(), request, true);
+        Article article = new Article();
+        article.setTitle(normalizeTitle(request.getTitle()));
+        article.setBody(request.getBody().strip());
+        article.setAuthorId(user.userId());
+        article.setCategoryId(request.getCategoryId());
+        article.setVisibility(request.getVisibility());
+        article.setTargetLabTypeId(resolvedTargetLabType(request));
+        article.setStatus(ArticleStatus.DRAFT);
+        article.setDeleted(0);
+        articles.insert(article);
+        return ArticleView.from(articles.selectById(article.getId()));
+    }
+
+    @Transactional
+    public ArticleView update(CurrentUser user, long articleId, ArticleDraftRequest request) {
+        Article article = requireOwnEditable(user, articleId);
+        applyDraftFields(article, request, false);
+        article.setTitle(normalizeTitle(request.getTitle()));
+        article.setBody(request.getBody().strip());
+        article.setCategoryId(request.getCategoryId());
+        article.setVisibility(request.getVisibility());
+        article.setTargetLabTypeId(resolvedTargetLabType(request));
+        articles.updateById(article);
+        return ArticleView.from(articles.selectById(articleId));
+    }
+
+    @Transactional
+    public void delete(CurrentUser user, long articleId) {
+        Article article = requireOwned(user, articleId);
+        if (article.getStatus() == ArticleStatus.PUBLISHED) {
+            throw ContentExceptions.conflict("已发布文章必须先下架再删除");
+        }
+        if (articles.deleteById(articleId) != 1) {
+            throw ContentExceptions.notFound();
+        }
+    }
+
+    private void applyDraftFields(Article unused, ArticleDraftRequest request, boolean creating) {
+        if (request.getCategoryId() == null || categories.findById(request.getCategoryId()).isEmpty()) {
+            throw ContentExceptions.badRequest("CATEGORY_NOT_FOUND", "分类不存在");
+        }
+        if (request.getVisibility() == VisibilityScope.LAB_TYPE) {
+            if (request.getTargetLabTypeId() == null) {
+                throw ContentExceptions.badRequest("LAB_TYPE_REQUIRED", "定向通报必须指定目标实验室类别");
+            }
+            if (!labTypes.isValid(request.getTargetLabTypeId())) {
+                throw ContentExceptions.badRequest("LAB_TYPE_INVALID", "目标实验室类别无效");
+            }
+        } else if (request.getTargetLabTypeId() != null) {
+            throw ContentExceptions.badRequest("LAB_TYPE_NOT_ALLOWED", "全体可见的通报不能指定目标实验室类别");
+        }
+    }
+
+    private Long resolvedTargetLabType(ArticleDraftRequest request) {
+        return request.getVisibility() == VisibilityScope.LAB_TYPE ? request.getTargetLabTypeId() : null;
+    }
+
+    private Article requireOwned(CurrentUser user, long articleId) {
+        Article article = articles.selectById(articleId);
+        if (article == null) {
+            throw ContentExceptions.notFound();
+        }
+        if (article.getAuthorId() != user.userId()) {
+            throw ContentExceptions.notFound();
+        }
+        return article;
+    }
+
+    private Article requireOwnEditable(CurrentUser user, long articleId) {
+        Article article = requireOwned(user, articleId);
+        if (article.getStatus() != ArticleStatus.DRAFT && article.getStatus() != ArticleStatus.RETURNED) {
+            throw ContentExceptions.conflict("只能编辑自己的草稿或被退回稿件");
+        }
+        return article;
+    }
+
+    private static String normalizeTitle(String title) {
+        return title == null ? "" : title.strip();
+    }
+}
