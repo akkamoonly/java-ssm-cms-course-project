@@ -73,7 +73,7 @@
 - 给 A：后台写操作统一要求 `category:manage`，与模块 A 的 `002-identity.sql` 冒号权限格式对齐。
 - 给 D：启停动作走 `AuditConstants` 现有常量，未改动平台代码。
 
-待 C 建立文章表后补：读者列表、搜索、详情过滤共用 `isPublishable` / `effectiveCategoryIds`，停用分类下的文章随分类一起隐藏。
+模块 C 已落地文章表、读者端可见性过滤与 `CategoryArticleReference` 适配器：读者列表、搜索、详情过滤共用 `isPublishable` / `effectiveCategoryIds`，停用分类下的文章随分类一起隐藏。
 
 ## 自测与验收
 

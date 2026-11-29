@@ -23,12 +23,16 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ArticleCommandService {
+    private static final Pattern CATEGORY_FK_CONSTRAINT_PATTERN = Pattern.compile(
+            "CONSTRAINT\\s+(?:`fk_article_category`|\"fk_article_category\"|'fk_article_category'|fk_article_category(?=[\\s,)]|$))");
+
     private final ArticleMapper articles;
     private final ReviewRecordMapper reviews;
     private final CategoryCatalog categories;
@@ -267,8 +271,8 @@ public class ArticleCommandService {
     }
 
     /**
-     * 仅识别 MySQL 1452 / SQLState 23000 且指向 fk_article_category 的外键冲突，
-     * 避免 REPEATABLE READ 下同事务重查仍读到已删分类，同时不吞掉其他约束异常。
+     * 仅识别 MySQL 1452 / SQLState 23000 且完整约束标识精确等于 fk_article_category 的外键冲突，
+     * 避免 REPEATABLE READ 下同事务重查仍读到已删分类，同时不误判名称相似的其他约束或不相关的完整性异常。
      */
     private static boolean isCategoryForeignKeyViolation(DataIntegrityViolationException exception) {
         for (Throwable current = exception; current != null; current = current.getCause()) {
@@ -276,7 +280,7 @@ public class ArticleCommandService {
                     && sql.getErrorCode() == 1452
                     && "23000".equals(sql.getSQLState())
                     && sql.getMessage() != null
-                    && sql.getMessage().contains("fk_article_category")) {
+                    && CATEGORY_FK_CONSTRAINT_PATTERN.matcher(sql.getMessage()).find()) {
                 return true;
             }
         }

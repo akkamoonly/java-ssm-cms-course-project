@@ -34,6 +34,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -169,11 +170,16 @@ class ArticleMySqlTest {
                         latchingCatalog(realCatalog, targetCreateCatId, createReadLatch, createDeletedLatch),
                         labTypeCatalog, auditService);
                 var createTx = new TransactionTemplate(txManager);
+                createTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
                 var createReq = draft(tag + "-并发新增文章", VisibilityScope.ALL, null);
                 createReq.setCategoryId(targetCreateCatId);
 
                 var createErr = assertThrows(ApiException.class,
-                        () -> createTx.execute(status -> createLatchedCommands.create(AUTHOR, createReq)));
+                        () -> createTx.execute(status -> {
+                            assertEquals("REPEATABLE-READ",
+                                    jdbc.queryForObject("SELECT @@transaction_isolation", String.class));
+                            return createLatchedCommands.create(AUTHOR, createReq);
+                        }));
                 createDeleter.get(10, TimeUnit.SECONDS);
                 assertEquals(400, createErr.status().value());
                 assertEquals("CATEGORY_NOT_FOUND", createErr.code());
@@ -202,12 +208,17 @@ class ArticleMySqlTest {
                         latchingCatalog(realCatalog, targetUpdateCatId, updateReadLatch, updateDeletedLatch),
                         labTypeCatalog, auditService);
                 var updateTx = new TransactionTemplate(txManager);
+                updateTx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
                 var editReq = draft(tag + "-并发改名", VisibilityScope.ALL, null);
                 editReq.setBody("并发编辑后的新正文");
                 editReq.setCategoryId(targetUpdateCatId);
 
                 var updateErr = assertThrows(ApiException.class,
-                        () -> updateTx.execute(status -> updateLatchedCommands.update(AUTHOR, articleId, editReq)));
+                        () -> updateTx.execute(status -> {
+                            assertEquals("REPEATABLE-READ",
+                                    jdbc.queryForObject("SELECT @@transaction_isolation", String.class));
+                            return updateLatchedCommands.update(AUTHOR, articleId, editReq);
+                        }));
                 updateDeleter.get(10, TimeUnit.SECONDS);
                 assertEquals(400, updateErr.status().value());
                 assertEquals("CATEGORY_NOT_FOUND", updateErr.code());
