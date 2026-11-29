@@ -2,6 +2,7 @@
 package edu.course.lab.cms.content.web;
 
 import edu.course.lab.cms.content.ContentPermissions;
+import edu.course.lab.cms.content.service.ArticleCommandGateway;
 import edu.course.lab.cms.content.service.ArticleCommandService;
 import edu.course.lab.cms.content.service.ArticleQueryService;
 import edu.course.lab.cms.content.support.ContentAuth;
@@ -23,11 +24,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/admin/articles")
 public class AdminArticleController {
     private final ArticleCommandService commands;
+    private final ArticleCommandGateway auditedCommands;
     private final ArticleQueryService queries;
     private final ContentAuth auth;
 
-    public AdminArticleController(ArticleCommandService commands, ArticleQueryService queries, ContentAuth auth) {
+    public AdminArticleController(ArticleCommandService commands, ArticleCommandGateway auditedCommands,
+            ArticleQueryService queries, ContentAuth auth) {
         this.commands = commands;
+        this.auditedCommands = auditedCommands;
         this.queries = queries;
         this.auth = auth;
     }
@@ -84,24 +88,24 @@ public class AdminArticleController {
             @PathVariable("articleId") long articleId,
             @Valid @RequestBody ReviewRequest request) {
         var user = auth.requirePermission(ContentPermissions.ARTICLE_REVIEW);
-        return ApiResponse.success(commands.review(user, articleId, request));
+        return ApiResponse.success(auditedCommands.review(user, articleId, request));
     }
 
     @PostMapping("/{articleId}/publish")
     public ApiResponse<ArticleView> publish(@PathVariable("articleId") long articleId) {
         var user = auth.requirePermission(ContentPermissions.ARTICLE_PUBLISH);
-        return ApiResponse.success(commands.publish(user, articleId));
+        return ApiResponse.success(auditedCommands.publish(user, articleId));
     }
 
     @PostMapping("/publish-batch")
     public ApiResponse<List<ArticleView>> publishBatch(@Valid @RequestBody PublishBatchRequest request) {
         var user = auth.requirePermission(ContentPermissions.ARTICLE_PUBLISH);
-        return ApiResponse.success(commands.publishBatch(user, request));
+        return ApiResponse.success(auditedCommands.publishBatch(user, request));
     }
 
     @PostMapping("/{articleId}/offline")
     public ApiResponse<ArticleView> offline(@PathVariable("articleId") long articleId) {
         var user = auth.requirePermission(ContentPermissions.ARTICLE_PUBLISH);
-        return ApiResponse.success(commands.offline(user, articleId));
+        return ApiResponse.success(auditedCommands.offline(user, articleId));
     }
 }

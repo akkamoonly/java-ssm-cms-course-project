@@ -14,6 +14,8 @@ import edu.course.lab.cms.content.spi.LabTypeCatalog;
 import edu.course.lab.cms.content.support.ContentExceptions;
 import edu.course.lab.cms.content.web.ArticleDraftRequest;
 import edu.course.lab.cms.content.web.ArticleView;
+import edu.course.lab.cms.platform.audit.AuditConstants;
+import edu.course.lab.cms.platform.audit.AuditService;
 import edu.course.lab.cms.platform.session.CurrentUser;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -29,13 +31,15 @@ public class ArticleCommandService {
     private final ReviewRecordMapper reviews;
     private final CategoryCatalog categories;
     private final LabTypeCatalog labTypes;
+    private final AuditService audit;
 
     public ArticleCommandService(ArticleMapper articles, ReviewRecordMapper reviews,
-            CategoryCatalog categories, LabTypeCatalog labTypes) {
+            CategoryCatalog categories, LabTypeCatalog labTypes, AuditService audit) {
         this.articles = articles;
         this.reviews = reviews;
         this.categories = categories;
         this.labTypes = labTypes;
+        this.audit = audit;
     }
 
     @Transactional
@@ -113,6 +117,13 @@ public class ArticleCommandService {
         record.setResult(request.getResult());
         record.setReason(request.getReason() == null ? null : request.getReason().strip());
         reviews.insert(record);
+        audit.recordSuccess(
+                user.userId(),
+                request.getResult() == ReviewResult.APPROVED
+                        ? AuditConstants.ACTION_APPROVE
+                        : AuditConstants.ACTION_RETURN,
+                AuditConstants.TARGET_ARTICLE,
+                articleId);
         return ArticleView.from(articles.selectById(articleId));
     }
 
@@ -122,6 +133,7 @@ public class ArticleCommandService {
         assertReadyToPublish(article);
         casOrConflict(articleId, ArticleStatus.APPROVED, ArticleStatus.PUBLISHED, LocalDateTime.now(ZoneOffset.UTC),
                 "发布失败，文章状态已变化");
+        audit.recordSuccess(user.userId(), AuditConstants.ACTION_PUBLISH, AuditConstants.TARGET_ARTICLE, articleId);
         return ArticleView.from(articles.selectById(articleId));
     }
 
@@ -133,6 +145,7 @@ public class ArticleCommandService {
         }
         casOrConflict(articleId, ArticleStatus.PUBLISHED, ArticleStatus.OFFLINE, article.getPublishedAt(),
                 "下架失败，文章状态已变化");
+        audit.recordSuccess(user.userId(), AuditConstants.ACTION_OFFLINE, AuditConstants.TARGET_ARTICLE, articleId);
         return ArticleView.from(articles.selectById(articleId));
     }
 
