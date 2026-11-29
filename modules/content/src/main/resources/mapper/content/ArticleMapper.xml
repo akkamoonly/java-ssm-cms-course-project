@@ -1,0 +1,42 @@
+
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="edu.course.lab.cms.content.mapper.ArticleMapper">
+
+    <update id="casStatus">
+        UPDATE cms_article
+        SET status = #{newStatus},
+            published_at = #{publishedAt},
+            updated_at = UTC_TIMESTAMP(6)
+        WHERE id = #{articleId}
+          AND status = #{expectedStatus}
+          AND deleted = 0
+    </update>
+
+    <select id="searchVisible" resultType="edu.course.lab.cms.content.model.Article">
+        SELECT id, title, body, author_id, category_id, visibility, target_lab_type_id,
+               status, published_at, deleted, created_at, updated_at
+        FROM cms_article
+        WHERE deleted = 0
+          AND status = 'PUBLISHED'
+          AND (
+                visibility = 'ALL'
+                OR (visibility = 'LAB_TYPE' AND target_lab_type_id = #{labTypeId})
+              )
+          AND category_id IN
+          <foreach collection="categoryIds" item="categoryId" open="(" separator="," close=")">
+              #{categoryId}
+          </foreach>
+          <if test="keywordLike != null and keywordLike != ''">
+              AND (title LIKE #{keywordLike} OR body LIKE #{keywordLike})
+          </if>
+          <if test="publishedFrom != null">
+              AND published_at &gt;= #{publishedFrom}
+          </if>
+          <if test="publishedTo != null">
+              AND published_at &lt; #{publishedTo}
+          </if>
+        ORDER BY published_at DESC, id DESC
+    </select>
+</mapper>
