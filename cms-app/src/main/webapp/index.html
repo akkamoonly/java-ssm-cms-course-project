@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>高校实验室安全知识库与通报管理系统</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧导航栏 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L3 7v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-9-5z" />
+            <path d="M9 12l2 2 4-4" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">实验室安全 CMS</div>
+          <div class="brand-sub">SSM 知识库与定向通报</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu" id="navMenu">
+        <button class="nav-item active" data-tab="reader">
+          <span class="nav-dot"></span>安全知识库（读者端）
+        </button>
+        <button class="nav-item" data-tab="workbench">
+          <span class="nav-dot"></span>稿件与审核工作台
+        </button>
+        <button class="nav-item" data-tab="categories">
+          <span class="nav-dot"></span>内容分类管理
+        </button>
+        <button class="nav-item" data-tab="users">
+          <span class="nav-dot"></span>账号与权限管理
+        </button>
+        <button class="nav-item" data-tab="audit">
+          <span class="nav-dot"></span>操作审计日志
+        </button>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">快速切换演示角色</div>
+        <div class="quick-roles">
+          <button class="role-chip" data-quick-login="author">作者 (author)</button>
+          <button class="role-chip" data-quick-login="reviewer">审核员 (reviewer)</button>
+          <button class="role-chip" data-quick-login="reader_mech">机电类读者</button>
+          <button class="role-chip" data-quick-login="reader_other">其他类读者</button>
+          <button class="role-chip" data-quick-login="admin">管理员 (admin)</button>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="health-pill" id="healthBadge">
+          <span class="status-dot"></span>
+          <span id="healthText">正在检测服务...</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div>
+          <h1 class="page-title" id="pageTitle">安全知识库与定向通报</h1>
+          <p class="page-desc" id="pageDesc">按实验室类别精准分发安全制度、培训指引与突发安全通报</p>
+        </div>
+        <div class="user-bar" id="userBar">
+          <span class="user-pill muted">未登录（访客）</span>
+          <button class="btn btn-primary btn-sm" id="openAuthBtn">登录 / 注册</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Tab 1: 安全知识库（读者端） -->
+        <section class="tab-panel active" id="tab-reader">
+          <div class="reader-layout">
+            <div class="card tree-card">
+              <div class="card-header">
+                <h3>内容分类树</h3>
+                <button class="btn-link" id="resetCategoryBtn">全部</button>
+              </div>
+              <div class="tree-body" id="readerCategoryTree">加载中...</div>
+            </div>
+
+            <div class="reader-main">
+              <div class="card toolbar-card">
+                <div class="toolbar">
+                  <input type="text" id="readerKeyword" class="input" placeholder="输入关键词搜索标题或正文（如：数控机床）" />
+                  <button class="btn btn-primary" id="readerSearchBtn">检索</button>
+                  <div class="divider-v"></div>
+                  <input type="number" id="directArticleId" class="input input-sm" placeholder="文章 ID" />
+                  <button class="btn btn-outline" id="directArticleBtn">直达详情校验</button>
+                </div>
+              </div>
+
+              <div id="readerListContainer" class="article-grid">
+                <div class="empty-state">请先登录任意账号以检索和查看安全通报。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 2: 稿件与审核工作台 -->
+        <section class="tab-panel" id="tab-workbench">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>稿件管理与审核流转</h3>
+                <span class="hint">状态机：草稿 (DRAFT) → 待审核 (IN_REVIEW) → 退回 (RETURNED) / 通过 (APPROVED) → 发布 (PUBLISHED) → 下架 (OFFLINE)</span>
+              </div>
+              <div class="btn-group">
+                <button class="btn btn-outline" id="refreshWorkbenchBtn">刷新列表</button>
+                <button class="btn btn-primary" id="newArticleBtn">+ 新建稿件草稿</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width:64px">ID</th>
+                    <th>标题</th>
+                    <th style="width:110px">状态</th>
+                    <th style="width:120px">可见范围</th>
+                    <th style="width:100px">分类 ID</th>
+                    <th style="width:310px">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="workbenchTableBody">
+                  <tr><td colspan="6" class="empty-cell">请使用作者 (author) 或审核员 (reviewer) 账号登录</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 3: 内容分类管理 -->
+        <section class="tab-panel" id="tab-categories">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>多级内容分类管理（模块 B）</h3>
+                <span class="hint">停用分类后，该分类及其子分类下的所有已发布文章对读者实时隐藏，并写入操作审计</span>
+              </div>
+              <div class="btn-group">
+                <button class="btn btn-outline" id="refreshCategoriesBtn">刷新</button>
+                <button class="btn btn-primary" id="newCategoryBtn">+ 新增分类</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width:70px">ID</th>
+                    <th style="width:90px">父级 ID</th>
+                    <th>分类名称</th>
+                    <th style="width:80px">排序</th>
+                    <th style="width:90px">状态</th>
+                    <th style="width:200px">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="adminCategoryBody">
+                  <tr><td colspan="6" class="empty-cell">请使用管理员 (admin) 账号登录</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 4: 账号与权限管理 -->
+        <section class="tab-panel" id="tab-users">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>用户、角色与实验室类别管理（模块 A）</h3>
+                <span class="hint">修改实验室类别后会话实时生效，无需重新登录</span>
+              </div>
+              <div class="toolbar-inline">
+                <input type="text" id="userKeyword" class="input input-md" placeholder="搜索用户名/昵称" />
+                <button class="btn btn-primary" id="searchUsersBtn">查询</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width:64px">ID</th>
+                    <th style="width:130px">用户名</th>
+                    <th style="width:130px">昵称</th>
+                    <th>角色</th>
+                    <th style="width:170px">实验室类别</th>
+                    <th style="width:90px">状态</th>
+                  </tr>
+                </thead>
+                <tbody id="adminUsersBody">
+                  <tr><td colspan="6" class="empty-cell">请使用管理员 (admin) 账号登录</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 5: 操作审计日志 -->
+        <section class="tab-panel" id="tab-audit">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>操作审计日志追溯（模块 D）</h3>
+                <span class="hint">成功记录随业务事务同生共死 (MANDATORY)，失败记录独立提交 (REQUIRES_NEW)，UTC 微秒级时间戳</span>
+              </div>
+              <div class="toolbar-inline">
+                <select id="auditActionFilter" class="input input-md">
+                  <option value="">全部动作</option>
+                  <option value="APPROVE">APPROVE (审核通过)</option>
+                  <option value="RETURN">RETURN (审核退回)</option>
+                  <option value="PUBLISH">PUBLISH (发布)</option>
+                  <option value="OFFLINE">OFFLINE (下架)</option>
+                  <option value="ENABLE_CATEGORY">ENABLE_CATEGORY (启用分类)</option>
+                  <option value="DISABLE_CATEGORY">DISABLE_CATEGORY (停用分类)</option>
+                  <option value="ASSIGN_ROLE">ASSIGN_ROLE (分配角色)</option>
+                </select>
+                <input type="number" id="auditActorFilter" class="input input-sm" placeholder="操作者 ID" />
+                <button class="btn btn-primary" id="searchAuditBtn">查询日志</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width:70px">日志 ID</th>
+                    <th style="width:100px">操作者 ID</th>
+                    <th style="width:170px">动作 (Action)</th>
+                    <th style="width:130px">目标对象</th>
+                    <th style="width:100px">结果</th>
+                    <th>发生时间 (UTC 微秒)</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody">
+                  <tr><td colspan="6" class="empty-cell">需要 audit.read 权限（请使用管理员 admin 登录）</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 登录/注册弹窗 -->
+  <div class="modal-mask" id="authModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="authModalTitle">登录系统</h3>
+        <button class="modal-close" data-close-modal="authModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button class="auth-tab active" data-auth-mode="login">账号登录</button>
+          <button class="auth-tab" data-auth-mode="register">新用户注册</button>
+        </div>
+        <form id="authForm">
+          <div class="form-group">
+            <label>用户名</label>
+            <input type="text" id="authUsername" class="input" required placeholder="例如 author / admin" />
+          </div>
+          <div class="form-group" id="nicknameGroup" style="display:none">
+            <label>昵称</label>
+            <input type="text" id="authNickname" class="input" placeholder="例如 机电安全员" />
+          </div>
+          <div class="form-group">
+            <label>密码</label>
+            <input type="password" id="authPassword" class="input" required value="CncDemo2026!" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-block" id="authSubmitBtn">立即登录</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 文章详情弹窗 -->
+  <div class="modal-mask" id="articleDetailModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="detailTitle">文章详情</h3>
+        <button class="modal-close" data-close-modal="articleDetailModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-meta" id="detailMeta"></div>
+        <div class="detail-content" id="detailBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新建/编辑文章弹窗 -->
+  <div class="modal-mask" id="articleEditorModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="editorModalTitle">新建稿件草稿</h3>
+        <button class="modal-close" data-close-modal="articleEditorModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="articleForm">
+          <input type="hidden" id="editArticleId" />
+          <div class="form-group">
+            <label>通报/文章标题</label>
+            <input type="text" id="editTitle" class="input" required placeholder="例如：机电实验室数控机床安全自查通报" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>所属分类</label>
+              <select id="editCategoryId" class="input"></select>
+            </div>
+            <div class="form-group">
+              <label>可见范围</label>
+              <select id="editVisibility" class="input">
+                <option value="LAB_TYPE">按实验室类别定向 (LAB_TYPE)</option>
+                <option value="ALL">全员可见 (ALL)</option>
+              </select>
+            </div>
+            <div class="form-group" id="targetLabGroup">
+              <label>目标实验室类别</label>
+              <select id="editTargetLabTypeId" class="input">
+                <option value="1">1 - 机电类 (ELECTROMECHANICAL)</option>
+                <option value="2">2 - 其他类 (OTHER)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>正文内容</label>
+            <textarea id="editBody" class="input textarea" rows="6" required placeholder="请输入详细的安全制度、培训指引或通报内容..."></textarea>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-outline" data-close-modal="articleEditorModal">取消</button>
+            <button type="submit" class="btn btn-primary">保存草稿</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 审核意见弹窗 -->
+  <div class="modal-mask" id="reviewModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="reviewModalTitle">审核稿件</h3>
+        <button class="modal-close" data-close-modal="reviewModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="reviewForm">
+          <input type="hidden" id="reviewArticleId" />
+          <input type="hidden" id="reviewResult" />
+          <div class="form-group">
+            <label>审核意见 / 退回理由</label>
+            <textarea id="reviewReason" class="input textarea" rows="4" required placeholder="请填写审核意见..."></textarea>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-outline" data-close-modal="reviewModal">取消</button>
+            <button type="submit" class="btn btn-primary" id="reviewSubmitBtn">确认提交</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新增分类弹窗 -->
+  <div class="modal-mask" id="categoryModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>新增内容分类</h3>
+        <button class="modal-close" data-close-modal="categoryModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="categoryForm">
+          <div class="form-group">
+            <label>父级分类 ID（0 表示根分类）</label>
+            <input type="number" id="catParentId" class="input" value="3" min="0" required />
+          </div>
+          <div class="form-group">
+            <label>分类名称</label>
+            <input type="text" id="catName" class="input" required placeholder="例如：生物类通报" />
+          </div>
+          <div class="form-group">
+            <label>排序值（越小越靠前）</label>
+            <input type="number" id="catSortOrder" class="input" value="30" min="0" required />
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-outline" data-close-modal="categoryModal">取消</button>
+            <button type="submit" class="btn btn-primary">创建分类</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 容器 -->
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
